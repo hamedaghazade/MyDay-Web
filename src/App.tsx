@@ -13,6 +13,7 @@ import {
 } from "firebase/firestore";
 import { auth, db, googleProvider, isFirebaseConfigured } from "./firebase";
 import { createTaskCompletionId } from "./taskCompletionId.mjs";
+import { isTaskCompletedForOccurrence } from "./taskCompletionState.mjs";
 import { matchesRecurrence } from "./recurrence.mjs";
 import { unresolvedBlockers, sanitizeBlockedBy, wouldCreateDependencyCycle } from "./dependencyGraph.mjs";
 import {
@@ -187,9 +188,7 @@ export default function App() {
     const occurrenceDateKey = recurring && matchesRecurrence(task, today, workDaysMode) ? today : task.dateKey;
     return {
       ...task,
-      completed: recurring
-        ? completionStates[createTaskCompletionId(task.id, occurrenceDateKey)] === true
-        : task.completed,
+      completed: isTaskCompletedForOccurrence(task, completionStates, occurrenceDateKey),
     };
   }), [tasks, completionStates, today, workDaysMode]);
 
@@ -199,9 +198,7 @@ export default function App() {
       const recurring = !!task.recurrence && task.recurrence !== "NONE";
       const dueToday = recurring ? matchesRecurrence(task, today, workDaysMode) : task.dateKey === today;
       const occurrenceDateKey = dueToday ? today : task.dateKey;
-      const isCompleted = recurring
-        ? completionStates[createTaskCompletionId(task.id, occurrenceDateKey)] === true
-        : task.completed;
+      const isCompleted = isTaskCompletedForOccurrence(task, completionStates, occurrenceDateKey);
       const matchesFilter =
         filter === "ALL" ||
         (filter === "TODAY" && dueToday && !isCompleted) ||
@@ -219,9 +216,7 @@ export default function App() {
   const openCount = tasks.filter((task) => {
     const recurring = !!task.recurrence && task.recurrence !== "NONE";
     const occurrenceDateKey = recurring && matchesRecurrence(task, today, workDaysMode) ? today : task.dateKey;
-    return recurring
-      ? completionStates[createTaskCompletionId(task.id, occurrenceDateKey)] !== true
-      : !task.completed;
+    return !isTaskCompletedForOccurrence(task, completionStates, occurrenceDateKey);
   }).length;
   const completedCount = tasks.length - openCount;
 
