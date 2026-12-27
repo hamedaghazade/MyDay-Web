@@ -72,3 +72,9 @@ test("workday recurrence defaults to Android's SAT_TO_THU setting",()=>{
  const rule={dateKey:"2026-12-27",recurrence:"WEEKDAYS"};
  assert.equal(matchesRecurrence(rule,"2026-12-31"),true);
 });
+
+test("unknown workday mode safely falls back to SAT_TO_THU",()=>{
+ const rule={dateKey:"2026-12-27",recurrence:"WEEKDAYS"};
+ assert.equal(matchesRecurrence(rule,"2026-12-31","UNKNOWN"),true);
+ assert.equal(nextDateAfterCompletion({...rule,recurrenceMode:"AFTER_COMPLETION"},"2026-12-30","UNKNOWN"),"2026-12-31");
+});
