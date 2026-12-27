@@ -197,7 +197,7 @@ export default function App() {
     const normalizedSearch = search.trim().toLocaleLowerCase("fa");
     return tasks.flatMap((task) => {
       const recurring = !!task.recurrence && task.recurrence !== "NONE";
-      const dueToday = recurring ? matchesRecurrence(task, today) : task.dateKey === today;
+      const dueToday = recurring ? matchesRecurrence(task, today, workDaysMode) : task.dateKey === today;
       const occurrenceDateKey = dueToday ? today : task.dateKey;
       const isCompleted = recurring
         ? completionStates[createTaskCompletionId(task.id, occurrenceDateKey)] === true
@@ -218,7 +218,7 @@ export default function App() {
 
   const openCount = tasks.filter((task) => {
     const recurring = !!task.recurrence && task.recurrence !== "NONE";
-    const occurrenceDateKey = recurring && matchesRecurrence(task, today) ? today : task.dateKey;
+    const occurrenceDateKey = recurring && matchesRecurrence(task, today, workDaysMode) ? today : task.dateKey;
     return recurring
       ? completionStates[createTaskCompletionId(task.id, occurrenceDateKey)] !== true
       : !task.completed;
@@ -357,7 +357,7 @@ export default function App() {
         <div className="stat-card"><span>همه کارها</span><strong>{tasks.length}</strong></div>
         <div className="stat-card"><span>در انتظار انجام</span><strong>{openCount}</strong></div>
         <div className="stat-card"><span>انجام‌شده</span><strong>{completedCount}</strong></div>
-        <div className="stat-card"><span>کارهای امروز</span><strong>{tasks.filter((task) => task.dateKey === today || (!!task.recurrence && matchesRecurrence(task, today))).length}</strong></div>
+        <div className="stat-card"><span>کارهای امروز</span><strong>{tasks.filter((task) => task.dateKey === today || (!!task.recurrence && matchesRecurrence(task, today, workDaysMode))).length}</strong></div>
       </section>
 
       <section className="task-workspace">
