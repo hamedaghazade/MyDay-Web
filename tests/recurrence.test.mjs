@@ -67,3 +67,8 @@ test("after-completion workday recurrence advances using the saved preference",(
  assert.equal(nextDateAfterCompletion(rule,"2026-12-30","SAT_TO_THU"),"2026-12-31");
  assert.equal(nextDateAfterCompletion(rule,"2026-12-30","SAT_TO_WED"),"2027-01-02");
 });
+
+test("workday recurrence defaults to Android's SAT_TO_THU setting",()=>{
+ const rule={dateKey:"2026-12-27",recurrence:"WEEKDAYS"};
+ assert.equal(matchesRecurrence(rule,"2026-12-31"),true);
+});
