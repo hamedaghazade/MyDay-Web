@@ -1,5 +1,5 @@
 function parseKey(key) {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(key)) throw new Error("تاریخ باید YYYY-MM-DD باشد.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) throw new Error("تاریخ باید YYYY-MM-DD باشد.");
   const [y,m,d]=key.split("-").map(Number);
   const date=new Date(Date.UTC(y,m-1,d));
   if(date.getUTCFullYear()!==y||date.getUTCMonth()!==m-1||date.getUTCDate()!==d) throw new Error("تاریخ نامعتبر است.");
