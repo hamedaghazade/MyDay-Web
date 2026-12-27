@@ -195,8 +195,9 @@ export default function App() {
 
   const openCount = tasks.filter((task) => {
     const recurring = !!task.recurrence && task.recurrence !== "NONE";
+    const occurrenceDateKey = recurring && matchesRecurrence(task, today) ? today : task.dateKey;
     return recurring
-      ? completionStates[createTaskCompletionId(task.id, task.dateKey)] !== true
+      ? completionStates[createTaskCompletionId(task.id, occurrenceDateKey)] !== true
       : !task.completed;
   }).length;
   const completedCount = tasks.length - openCount;
@@ -333,7 +334,7 @@ export default function App() {
         <div className="stat-card"><span>همه کارها</span><strong>{tasks.length}</strong></div>
         <div className="stat-card"><span>در انتظار انجام</span><strong>{openCount}</strong></div>
         <div className="stat-card"><span>انجام‌شده</span><strong>{completedCount}</strong></div>
-        <div className="stat-card"><span>کارهای امروز</span><strong>{tasks.filter((task) => task.dateKey === today).length}</strong></div>
+        <div className="stat-card"><span>کارهای امروز</span><strong>{tasks.filter((task) => task.dateKey === today || (!!task.recurrence && matchesRecurrence(task, today))).length}</strong></div>
       </section>
 
       <section className="task-workspace">
@@ -378,7 +379,7 @@ export default function App() {
               return (
                 <article className={completed ? "task-card is-completed" : "task-card"} key={task.id}>
                   <label className="completion-control" title={completed ? "بازگرداندن به حالت انجام‌نشده" : "علامت‌گذاری به‌عنوان انجام‌شده"}>
-                    <input type="checkbox" checked={completed} disabled={actionTaskId === task.id}
+                    <input type="checkbox" checked={completed} disabled={actionTaskId === task.id || blockers.length > 0}
                       onChange={(event) => void handleToggleTask(task, task.occurrenceDateKey, event.target.checked)} />
                     <span aria-hidden="true" />
                   </label>
