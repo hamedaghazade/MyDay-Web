@@ -108,8 +108,6 @@ export async function saveTask(
   if (draft.startMinute !== undefined) core.startMinute = draft.startMinute;
   if (draft.actualMinutes !== undefined) core.actualMinutes = draft.actualMinutes;
 
-  const detailsSnapshot = taskId ? await getDoc(detailsRef) : null;
-  const subtasksSnapshot = taskId ? await getDoc(subtasksRef) : null;
   const batch = writeBatch(db);
 
   if (taskId) {
