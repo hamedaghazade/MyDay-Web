@@ -64,7 +64,7 @@ Enums:
 
 Core validation:
 - title: 1–140 characters.
-- notes: at most 4000 characters.
+- notes: at most 1000 characters (the deployed Android Firestore rules enforce this limit; this takes precedence over older model-level limits).
 - durationMinutes: 5–720.
 - startMinute: 0–1439 when present.
 - actualMinutes: 1–1440 when present.
