@@ -72,6 +72,11 @@ const PRIORITY_LABELS: Record<TaskPriority, string> = {
   MEDIUM: "متوسط",
   LOW: "کم",
 };
+const STATUS_LABELS: Record<TaskStatus, string> = {
+  ACTIVE: "فعال",
+  INBOX: "صندوق ورودی",
+  SOMEDAY: "شاید در آینده",
+};
 
 
 function localDateKey(date = new Date()): string {
