@@ -47,6 +47,15 @@ export type TaskRecord = TaskDraft & {
   createdAt?: unknown;
   updatedAt?: unknown;
   recurrence?: string;
+  recurrenceEndDateKey?: string | null;
+  recurrenceMode?: string | null;
+  recurrenceInterval?: number;
+  recurrenceWeekDays?: number[];
+  recurrenceMonthlyDay?: number | null;
+  recurrenceMonthlyLastWeekday?: number | null;
+  recurrenceMaxCount?: number | null;
+  recurrenceCompletedCount?: number;
+  blockedBy: string[];
 };
 
 function assertTaskDraft(draft: TaskDraft): void {
@@ -252,9 +261,31 @@ export function toTaskRecord(
     ...(typeof data.actualMinutes === "number" ? { actualMinutes: data.actualMinutes } : {}),
     tags,
     subtasks,
-    ...(typeof details?.recurrence === "string"
-      ? { recurrence: details.recurrence }
-      : typeof data.recurrence === "string" ? { recurrence: data.recurrence } : {}),
+    ...(() => {
+      const read = (key: string) => Object.prototype.hasOwnProperty.call(details ?? {}, key)
+        ? details?.[key] : data[key];
+      const recurrence = read("recurrence");
+      const recurrenceEndDateKey = read("recurrenceEndDateKey");
+      const recurrenceMode = read("recurrenceMode");
+      const recurrenceInterval = read("recurrenceInterval");
+      const recurrenceWeekDays = read("recurrenceWeekDays");
+      const recurrenceMonthlyDay = read("recurrenceMonthlyDay");
+      const recurrenceMonthlyLastWeekday = read("recurrenceMonthlyLastWeekday");
+      const recurrenceMaxCount = read("recurrenceMaxCount");
+      const recurrenceCompletedCount = read("recurrenceCompletedCount");
+      return {
+        ...(typeof recurrence === "string" ? { recurrence } : {}),
+        ...(typeof recurrenceEndDateKey === "string" ? { recurrenceEndDateKey } : {}),
+        ...(typeof recurrenceMode === "string" ? { recurrenceMode } : {}),
+        ...(typeof recurrenceInterval === "number" ? { recurrenceInterval } : {}),
+        ...(Array.isArray(recurrenceWeekDays) ? { recurrenceWeekDays: recurrenceWeekDays.filter((x): x is number => typeof x === "number") } : {}),
+        ...(typeof recurrenceMonthlyDay === "number" ? { recurrenceMonthlyDay } : {}),
+        ...(typeof recurrenceMonthlyLastWeekday === "number" ? { recurrenceMonthlyLastWeekday } : {}),
+        ...(typeof recurrenceMaxCount === "number" ? { recurrenceMaxCount } : {}),
+        ...(typeof recurrenceCompletedCount === "number" ? { recurrenceCompletedCount } : {}),
+      };
+    })(),
+    blockedBy: Array.isArray(data.blockedBy) ? data.blockedBy.filter((x): x is string => typeof x === "string") : [],
     createdAt: data.createdAt,
     updatedAt: data.updatedAt,
   };
