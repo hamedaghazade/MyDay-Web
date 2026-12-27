@@ -4,7 +4,6 @@ on:
   pull_request:
     branches:
       - main
-      - web/bootstrap-vite-firebase
     types:
       - opened
       - synchronize
@@ -21,8 +20,8 @@ concurrency:
 
 jobs:
   preview:
-    # Deploy the application PR and its stacked task-management feature PR.
-    if: github.event.pull_request.head.ref == 'web/bootstrap-vite-firebase' || github.event.pull_request.head.ref == 'web/task-management-crud'
+    # Only deploy the application PR, not the PR that introduces this workflow.
+    if: github.event.pull_request.head.ref == 'web/bootstrap-vite-firebase'
     runs-on: ubuntu-latest
     env:
       VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
