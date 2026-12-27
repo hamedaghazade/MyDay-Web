@@ -16,6 +16,7 @@ function jalaliParts(key) {
 }
 function sameJalaliMonth(a,b) { const x=jalaliParts(a),y=jalaliParts(b); return x.year===y.year&&x.month===y.month; }
 function validWeekdays(rule) { return [...new Set((rule.recurrenceWeekDays??[]).filter(n=>Number.isInteger(n)&&n>=0&&n<=6))]; }
+function jalaliMonthLength(key) { const p=jalaliParts(key); let cursor=addDays(key,1-p.day),last=0; for(let i=0;i<32;i++){const x=jalaliParts(cursor);if(x.year!==p.year||x.month!==p.month)break;last=x.day;cursor=addDays(cursor,1);} return last; }
 function weekStart(key) { return addDays(key,-weekday(key)); }
 export function matchesRecurrence(rule,targetDateKey,workDaysMode="SAT_TO_THU") {
  const rec=rule.recurrence??"NONE";
@@ -32,9 +33,9 @@ export function matchesRecurrence(rule,targetDateKey,workDaysMode="SAT_TO_THU") 
  case "WEEKLY": return diff%(7*interval)===0;
  case "CUSTOM_DAYS": { const allowed=validWeekdays(rule); return allowed.length?allowed.includes(wd):wd===weekday(rule.dateKey); }
  case "INTERVAL_WEEKS": { const weekDiff=daysBetween(weekStart(rule.dateKey),weekStart(targetDateKey))/7,allowed=validWeekdays(rule); return weekDiff>=0&&weekDiff%interval===0&&(allowed.length?allowed.includes(wd):wd===weekday(rule.dateKey)); }
- case "MONTHLY_DAY": { const o=jalaliParts(rule.dateKey),t=jalaliParts(targetDateKey),monthDiff=(t.year-o.year)*12+t.month-o.month; return monthDiff>=0&&monthDiff%interval===0&&t.day===(rule.recurrenceMonthlyDay??o.day); }
+ case "MONTHLY_DAY": { const o=jalaliParts(rule.dateKey),t=jalaliParts(targetDateKey),monthDiff=(t.year-o.year)*12+t.month-o.month; return monthDiff>=0&&monthDiff%interval===0&&t.day===Math.min(rule.recurrenceMonthlyDay??o.day,jalaliMonthLength(targetDateKey)); }
  case "MONTHLY_LAST_WEEKDAY": { const o=jalaliParts(rule.dateKey),t=jalaliParts(targetDateKey),monthDiff=(t.year-o.year)*12+t.month-o.month,desired=rule.recurrenceMonthlyLastWeekday??6; return monthDiff>=0&&monthDiff%interval===0&&wd===desired&&!sameJalaliMonth(targetDateKey,addDays(targetDateKey,7)); }
- case "YEARLY": { const o=jalaliParts(rule.dateKey),t=jalaliParts(targetDateKey),yearDiff=t.year-o.year; return yearDiff>=0&&yearDiff%interval===0&&t.month===o.month&&t.day===o.day; }
+ case "YEARLY": { const o=jalaliParts(rule.dateKey),t=jalaliParts(targetDateKey),yearDiff=t.year-o.year; return yearDiff>=0&&yearDiff%interval===0&&t.month===o.month&&t.day===Math.min(o.day,jalaliMonthLength(targetDateKey)); }
  default: return false;
  }
 }
