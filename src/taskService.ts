@@ -39,6 +39,7 @@ export type TaskDraft = {
   actualMinutes?: number;
   tags: string[];
   subtasks: Subtask[];
+  blockedBy: string[];
 };
 
 export type TaskRecord = TaskDraft & {
@@ -83,6 +84,9 @@ function assertTaskDraft(draft: TaskDraft): void {
   if (draft.subtasks.length > 15 || draft.subtasks.some((item) => !item.title.trim() || item.title.length > 100)) {
     throw new Error("حداکثر ۱۵ زیروظیفه با عنوان حداکثر ۱۰۰ نویسه مجاز است.");
   }
+  if (draft.blockedBy.length > 10 || draft.blockedBy.some((id) => !id.trim())) {
+    throw new Error("حداکثر ۱۰ پیش‌نیاز معتبر مجاز است.");
+  }
 }
 
 function taskCollection(db: Firestore, uid: string) {
@@ -113,6 +117,7 @@ export async function saveTask(
     completed: draft.completed,
     topPriority: draft.topPriority,
     status: draft.status,
+    blockedBy: [...new Set(draft.blockedBy)],
     updatedAt: now,
   };
   if (draft.startMinute !== undefined) core.startMinute = draft.startMinute;
