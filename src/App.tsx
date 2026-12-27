@@ -7,7 +7,9 @@ import {
 } from "firebase/auth";
 import {
   collection,
+  limit,
   onSnapshot,
+  query,
 } from "firebase/firestore";
 import { auth, db, googleProvider, isFirebaseConfigured } from "./firebase";
 
@@ -50,7 +52,10 @@ export default function App() {
     setDataStatus("loading");
     setDataError("");
     return onSnapshot(
-      collection(db, "users", user.uid, "tasks"),
+      query(
+        collection(db, "users", user.uid, "tasks"),
+        limit(12),
+      ),
       (snapshot) => {
         const nextTasks: TaskPreview[] = [];
         snapshot.forEach((taskDoc) => {
@@ -175,7 +180,7 @@ export default function App() {
                   ))}
                 </ul>
               )}
-              <p className="read-only-note">نمایش آزمایشی · فقط خواندن · حداکثر ۱۲ مورد</p>
+              <p className="read-only-note">نمایش آزمایشی · فقط خواندن · حداکثر ۱۲ سند از سرور</p>
             </section>
           </div>
         ) : (
