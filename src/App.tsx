@@ -372,13 +372,14 @@ export default function App() {
             {visibleTasks.map((task) => {
               const recurring = !!task.recurrence && task.recurrence !== "NONE";
               const completed = recurring
-                ? completionStates[createTaskCompletionId(task.id, task.dateKey)] === true
+                ? completionStates[createTaskCompletionId(task.id, task.occurrenceDateKey)] === true
                 : task.completed;
+              const blockers = unresolvedBlockers(task, tasks);
               return (
                 <article className={completed ? "task-card is-completed" : "task-card"} key={task.id}>
                   <label className="completion-control" title={completed ? "بازگرداندن به حالت انجام‌نشده" : "علامت‌گذاری به‌عنوان انجام‌شده"}>
                     <input type="checkbox" checked={completed} disabled={actionTaskId === task.id}
-                      onChange={(event) => void handleToggleTask(task, event.target.checked)} />
+                      onChange={(event) => void handleToggleTask(task, task.occurrenceDateKey, event.target.checked)} />
                     <span aria-hidden="true" />
                   </label>
                   <div className="task-main">
@@ -389,13 +390,14 @@ export default function App() {
                     </div>
                     {task.notes && <p className="task-notes">{task.notes}</p>}
                     <div className="task-meta">
-                      <span>{formatDate(task.dateKey)}</span>
+                      <span>{formatDate(task.occurrenceDateKey)}</span>
                       {task.startMinute !== undefined && <span>{toTimeValue(task.startMinute)}</span>}
                       <span>{task.durationMinutes} دقیقه</span>
                       <span>{CATEGORY_LABELS[task.category]}</span>
                       <span className={`priority-${task.priority.toLowerCase()}`}>اولویت {PRIORITY_LABELS[task.priority]}</span>
                       <span>{STATUS_LABELS[task.status]}</span>
                     </div>
+                    {blockers.length > 0 && <div className="dependency-warning">در انتظار پیش‌نیاز: {blockers.map((item) => item.title).join("، ")}</div>}
                     {task.tags.length > 0 && <div className="tag-row">{task.tags.map((tag) => <span className="tag" key={tag}>#{tag}</span>)}</div>}
                     {task.subtasks.length > 0 && (
                       <div className="subtask-progress">
