@@ -4,10 +4,8 @@
  * @param {string} occurrenceDateKey Gregorian YYYY-MM-DD date for this occurrence.
  */
 export function createTaskCompletionId(taskId, occurrenceDateKey) {
-  if (!taskId || taskId.includes("/") || taskId.includes("_") === false) {
-    // Firestore task IDs are opaque; underscores are valid and do not affect the suffix.
-    if (!taskId || taskId.includes("/")) throw new Error("شناسه کار معتبر نیست.");
-  }
+  // Firestore document IDs are opaque; underscores are valid, slashes are not.
+  if (!taskId || taskId.includes("/")) throw new Error("شناسه کار معتبر نیست.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(occurrenceDateKey)) {
     throw new Error("تاریخ وقوع باید به قالب YYYY-MM-DD باشد.");
   }
