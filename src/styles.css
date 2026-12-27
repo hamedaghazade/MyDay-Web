@@ -69,3 +69,10 @@ button:disabled { opacity: .6; cursor: wait; }
 .task-list time { flex: 0 0 auto; color: #89948d; font-size: 10px; direction: ltr; }
 .task-done .task-title { color: #89948d; text-decoration: line-through; }
 .read-only-note { margin: 12px 0 0; }
+
+.uid-panel { display: grid; gap: 9px; max-width: 620px; margin-top: 20px; padding: 16px 18px; border: 1px solid #dfe7df; border-radius: 14px; background: #f8faf7; }
+.uid-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.uid-panel-heading h2 { margin: 0; color: #435d50; font-size: 13px; }
+.uid-panel-heading span { color: #829087; font-size: 10px; font-weight: 700; direction: ltr; }
+.uid-value { display: block; padding: 11px 12px; border: 1px solid #e5e9e2; border-radius: 9px; background: #fff; color: #26342d; font: 12px/1.7 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; user-select: text; text-align: left; }
+.uid-panel p { margin: 0; color: #77817b; font-size: 11px; line-height: 1.8; }
