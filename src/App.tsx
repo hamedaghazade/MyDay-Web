@@ -13,7 +13,7 @@ import {
 import { auth, db, googleProvider, isFirebaseConfigured } from "./firebase";
 import { createTaskCompletionId } from "./taskCompletionId.mjs";
 import { matchesRecurrence } from "./recurrence.mjs";
-import { unresolvedBlockers } from "./dependencyGraph.mjs";
+import { unresolvedBlockers, sanitizeBlockedBy, wouldCreateDependencyCycle } from "./dependencyGraph.mjs";
 import {
   deleteTask,
   saveTask,
@@ -438,6 +438,7 @@ export default function App() {
       {editorTask !== undefined && (
         <TaskEditor
           task={editorTask}
+          tasks={tasks}
           saving={actionTaskId === "new" || (!!editorTask && actionTaskId === editorTask.id)}
           onClose={() => setEditorTask(undefined)}
           onSave={handleSaveTask}
@@ -449,11 +450,13 @@ export default function App() {
 
 function TaskEditor({
   task,
+  tasks,
   saving,
   onClose,
   onSave,
 }: {
   task: TaskRecord | null;
+  tasks: TaskRecord[];
   saving: boolean;
   onClose: () => void;
   onSave: (draft: TaskDraft) => Promise<void>;
@@ -470,6 +473,7 @@ function TaskEditor({
   const [topPriority, setTopPriority] = useState(task?.topPriority ?? false);
   const [tags, setTags] = useState(task?.tags.join(", ") ?? "");
   const [subtasks, setSubtasks] = useState<Subtask[]>(task?.subtasks ?? []);
+  const [blockedBy, setBlockedBy] = useState<string[]>(task?.blockedBy ?? []);
   const [newSubtask, setNewSubtask] = useState("");
   const [formError, setFormError] = useState("");
 
@@ -489,6 +493,11 @@ function TaskEditor({
     }
     if (cleanTags.length > 8) { setFormError("حداکثر ۸ برچسب مجاز است."); return; }
     if (subtasks.length > 15) { setFormError("حداکثر ۱۵ زیروظیفه مجاز است."); return; }
+    const cleanBlockedBy = task ? sanitizeBlockedBy(task.id, blockedBy) : [];
+    if (cleanBlockedBy.length > 10) { setFormError("حداکثر ۱۰ پیش‌نیاز مجاز است."); return; }
+    if (task && wouldCreateDependencyCycle(task.id, cleanBlockedBy, tasks)) {
+      setFormError("این انتخاب باعث ایجاد چرخه وابستگی می‌شود."); return;
+    }
 
     await onSave({
       title: title.trim(),
@@ -504,6 +513,7 @@ function TaskEditor({
       ...(parsedActual !== undefined ? { actualMinutes: parsedActual } : {}),
       tags: cleanTags,
       subtasks,
+      blockedBy: cleanBlockedBy,
     });
   }
 
@@ -543,6 +553,24 @@ function TaskEditor({
           </div>
           <label className="toggle-field"><input type="checkbox" checked={topPriority} onChange={(event) => setTopPriority(event.target.checked)} /><span>نمایش در سه اولویت اصلی روز</span></label>
           <label className="field full-field"><span>برچسب‌ها</span><input value={tags} onChange={(event) => setTags(event.target.value)} placeholder="با ویرگول جدا کنید؛ مثال: گزارش، فوری" /><small>حداکثر ۸ برچسب؛ هرکدام تا ۲۴ نویسه</small></label>
+
+          <div className="dependency-editor">
+            <div className="subtask-editor-heading"><strong>پیش‌نیازهای این کار</strong><span>{blockedBy.length}/۱۰</span></div>
+            {!task ? <small>برای افزودن پیش‌نیاز، ابتدا کار را ایجاد و سپس ویرایش کنید.</small> : (
+              <div className="dependency-options">
+                {tasks.filter((item) => item.id !== task.id).map((item) => (
+                  <label className="dependency-option" key={item.id}>
+                    <input type="checkbox" checked={blockedBy.includes(item.id)} disabled={!blockedBy.includes(item.id) && blockedBy.length >= 10}
+                      onChange={(event) => setBlockedBy((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} />
+                    <span>{item.title}</span>
+                    {item.completed && <small>انجام‌شده</small>}
+                  </label>
+                ))}
+                {tasks.length <= 1 && <small>کار دیگری برای انتخاب وجود ندارد.</small>}
+              </div>
+            )}
+            <small>تا زمانی که پیش‌نیازها انجام نشوند، امکان تکمیل این کار وجود ندارد. چرخه وابستگی هنگام ذخیره بررسی می‌شود.</small>
+          </div>
 
           <div className="subtask-editor">
             <div className="subtask-editor-heading"><strong>زیروظیفه‌ها</strong><span>{subtasks.length}/۱۵</span></div>
