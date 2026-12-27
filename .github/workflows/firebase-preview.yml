@@ -9,6 +9,7 @@ on:
       - web/fix-recurring-completion-date
       - web/enable-stacked-preview
       - web/recurrence-dependencies-responsive
+      - web/fix-workdays-preference-parity
     types:
       - opened
       - synchronize
@@ -26,7 +27,7 @@ concurrency:
 jobs:
   preview:
     # Only deploy the application PR, not the PR that introduces this workflow.
-    if: contains(fromJSON('["web/bootstrap-vite-firebase","web/task-management-crud","web/fix-recurring-completion-date","web/recurrence-dependencies-responsive","web/fix-workdays-preference-parity"]'), github.event.pull_request.head.ref)
+    if: contains(fromJSON('["web/bootstrap-vite-firebase","web/task-management-crud","web/fix-recurring-completion-date","web/recurrence-dependencies-responsive","web/fix-workdays-preference-parity","web/fix-after-completion-ui-state"]'), github.event.pull_request.head.ref)
     runs-on: ubuntu-latest
     env:
       VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
