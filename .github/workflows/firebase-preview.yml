@@ -4,6 +4,9 @@ on:
   pull_request:
     branches:
       - main
+      - web/bootstrap-vite-firebase
+      - web/task-management-crud
+      - web/fix-recurring-completion-date
     types:
       - opened
       - synchronize
@@ -21,7 +24,7 @@ concurrency:
 jobs:
   preview:
     # Only deploy the application PR, not the PR that introduces this workflow.
-    if: github.event.pull_request.head.ref == 'web/bootstrap-vite-firebase'
+    if: contains(fromJSON('["web/bootstrap-vite-firebase","web/task-management-crud","web/fix-recurring-completion-date","web/recurrence-dependencies-responsive"]'), github.event.pull_request.head.ref)
     runs-on: ubuntu-latest
     env:
       VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
