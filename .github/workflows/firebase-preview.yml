@@ -8,6 +8,7 @@ on:
       - web/task-management-crud
       - web/fix-recurring-completion-date
       - web/enable-stacked-preview
+      - web/recurrence-dependencies-responsive
     types:
       - opened
       - synchronize
