@@ -1,0 +1,268 @@
+import {
+  collection,
+  deleteDoc,
+  deleteField,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  serverTimestamp,
+  updateDoc,
+  where,
+  writeBatch,
+  type Firestore,
+} from "firebase/firestore";
+
+export type TaskCategory = "WORK" | "PERSONAL" | "STUDY" | "HEALTH";
+export type TaskPriority = "HIGH" | "MEDIUM" | "LOW";
+export type TaskStatus = "ACTIVE" | "INBOX" | "SOMEDAY";
+
+export type Subtask = {
+  id: string;
+  title: string;
+  done: boolean;
+};
+
+export type TaskDraft = {
+  title: string;
+  notes: string;
+  dateKey: string;
+  startMinute?: number;
+  durationMinutes: number;
+  category: TaskCategory;
+  priority: TaskPriority;
+  completed: boolean;
+  topPriority: boolean;
+  status: TaskStatus;
+  actualMinutes?: number;
+  tags: string[];
+  subtasks: Subtask[];
+};
+
+export type TaskRecord = TaskDraft & {
+  id: string;
+  userId: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  recurrence?: string;
+};
+
+const TASK_FIELDS = [
+  "title", "notes", "dateKey", "startMinute", "durationMinutes",
+  "category", "priority", "completed", "topPriority", "status",
+  "actualMinutes",
+] as const;
+
+function assertTaskDraft(draft: TaskDraft): void {
+  if (!draft.title.trim() || draft.title.trim().length > 140) {
+    throw new Error("عنوان کار باید بین ۱ تا ۱۴۰ نویسه باشد.");
+  }
+  if (draft.notes.length > 1000) {
+    throw new Error("یادداشت این نسخه حداکثر می‌تواند ۱۰۰۰ نویسه باشد.");
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.dateKey)) {
+    throw new Error("تاریخ انتخاب‌شده معتبر نیست.");
+  }
+  if (!Number.isInteger(draft.durationMinutes) || draft.durationMinutes < 5 || draft.durationMinutes > 720) {
+    throw new Error("مدت تخمینی باید بین ۵ تا ۷۲۰ دقیقه باشد.");
+  }
+  if (draft.startMinute !== undefined && (!Number.isInteger(draft.startMinute) || draft.startMinute < 0 || draft.startMinute > 1439)) {
+    throw new Error("زمان شروع معتبر نیست.");
+  }
+  if (draft.actualMinutes !== undefined && (!Number.isInteger(draft.actualMinutes) || draft.actualMinutes < 1 || draft.actualMinutes > 1440)) {
+    throw new Error("زمان واقعی باید بین ۱ تا ۱۴۴۰ دقیقه باشد.");
+  }
+  if (draft.tags.length > 8 || draft.tags.some((tag) => !tag.trim() || tag.trim().length > 24)) {
+    throw new Error("حداکثر ۸ برچسب با طول ۱ تا ۲۴ نویسه مجاز است.");
+  }
+  if (draft.subtasks.length > 15 || draft.subtasks.some((item) => !item.title.trim() || item.title.length > 100)) {
+    throw new Error("حداکثر ۱۵ زیروظیفه با عنوان حداکثر ۱۰۰ نویسه مجاز است.");
+  }
+}
+
+function taskCollection(db: Firestore, uid: string) {
+  return collection(db, "users", uid, "tasks");
+}
+
+export async function saveTask(
+  db: Firestore,
+  uid: string,
+  taskId: string | null,
+  draft: TaskDraft,
+): Promise<string> {
+  assertTaskDraft(draft);
+  const cleanTitle = draft.title.trim();
+  const taskRef = taskId
+    ? doc(db, "users", uid, "tasks", taskId)
+    : doc(taskCollection(db, uid));
+  const detailsRef = doc(db, "users", uid, "taskDetails", taskRef.id);
+  const subtasksRef = doc(db, "users", uid, "taskSubtasks", taskRef.id);
+  const now = serverTimestamp();
+
+  const core: Record<string, unknown> = {
+    title: cleanTitle,
+    notes: draft.notes,
+    dateKey: draft.dateKey,
+    durationMinutes: draft.durationMinutes,
+    category: draft.category,
+    priority: draft.priority,
+    completed: draft.completed,
+    topPriority: draft.topPriority,
+    status: draft.status,
+    updatedAt: now,
+  };
+  if (draft.startMinute !== undefined) core.startMinute = draft.startMinute;
+  if (draft.actualMinutes !== undefined) core.actualMinutes = draft.actualMinutes;
+
+  const detailsSnapshot = taskId ? await getDoc(detailsRef) : null;
+  const subtasksSnapshot = taskId ? await getDoc(subtasksRef) : null;
+  const batch = writeBatch(db);
+
+  if (taskId) {
+    // Update only fields owned by this editor; unknown Android fields remain untouched.
+    const patch: Record<string, unknown> = { ...core };
+    if (draft.startMinute === undefined) patch.startMinute = deleteField();
+    if (draft.actualMinutes === undefined) patch.actualMinutes = deleteField();
+    batch.update(taskRef, patch);
+  } else {
+    batch.set(taskRef, {
+      userId: uid,
+      ...core,
+      createdAt: now,
+    });
+  }
+
+  if (draft.tags.length > 0 || detailsSnapshot?.exists()) {
+    const detailsPatch: Record<string, unknown> = {
+      userId: uid,
+      updatedAt: now,
+      tags: draft.tags.length ? [...new Set(draft.tags.map((tag) => tag.trim()))] : deleteField(),
+    };
+    batch.set(detailsRef, detailsPatch, { merge: true });
+  }
+
+  if (draft.subtasks.length > 0 || subtasksSnapshot?.exists()) {
+    batch.set(subtasksRef, {
+      userId: uid,
+      subtasks: draft.subtasks.map((item) => ({
+        id: item.id,
+        title: item.title.trim(),
+        done: item.done,
+      })),
+      updatedAt: now,
+    }, { merge: true });
+  }
+
+  await batch.commit();
+  return taskRef.id;
+}
+
+export async function setTaskCompleted(
+  db: Firestore,
+  uid: string,
+  task: Pick<TaskRecord, "id" | "dateKey" | "recurrence">,
+  completed: boolean,
+): Promise<void> {
+  const now = serverTimestamp();
+  if (task.recurrence && task.recurrence !== "NONE") {
+    const completionId = `${task.id}_${task.dateKey}`;
+    const completionRef = doc(db, "users", uid, "taskCompletions", completionId);
+    const current = await getDoc(completionRef);
+    await updateOrCreateCompletion(db, uid, completionRef, current.exists(), task.id, task.dateKey, completed, now);
+    return;
+  }
+  await updateDoc(doc(db, "users", uid, "tasks", task.id), {
+    completed,
+    updatedAt: now,
+  });
+}
+
+async function updateOrCreateCompletion(
+  db: Firestore,
+  uid: string,
+  ref: ReturnType<typeof doc>,
+  exists: boolean,
+  taskId: string,
+  dateKey: string,
+  completed: boolean,
+  now: ReturnType<typeof serverTimestamp>,
+): Promise<void> {
+  const batch = writeBatch(db);
+  if (exists) {
+    batch.update(ref, { completed, updatedAt: now });
+  } else {
+    batch.set(ref, { userId: uid, taskId, dateKey, completed, updatedAt: now });
+  }
+  await batch.commit();
+}
+
+export async function deleteTask(db: Firestore, uid: string, taskId: string): Promise<void> {
+  const completions = await getDocs(query(
+    collection(db, "users", uid, "taskCompletions"),
+    where("taskId", "==", taskId),
+  ));
+
+  // Keep each batch below Firestore's 500-write limit, including the final task deletes.
+  const refs = completions.docs.map((item) => item.ref);
+  for (let offset = 0; offset < refs.length; offset += 450) {
+    const batch = writeBatch(db);
+    refs.slice(offset, offset + 450).forEach((ref) => batch.delete(ref));
+    await batch.commit();
+  }
+
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "users", uid, "taskDetails", taskId));
+  batch.delete(doc(db, "users", uid, "taskSubtasks", taskId));
+  batch.delete(doc(db, "users", uid, "tasks", taskId));
+  await batch.commit();
+}
+
+export function toTaskRecord(
+  id: string,
+  data: Record<string, unknown>,
+  details?: Record<string, unknown>,
+  subtasksData?: Record<string, unknown>,
+): TaskRecord | null {
+  if (typeof data.userId !== "string" || typeof data.title !== "string" ||
+      typeof data.dateKey !== "string" || typeof data.durationMinutes !== "number") return null;
+
+  const category = ["WORK", "PERSONAL", "STUDY", "HEALTH"].includes(String(data.category))
+    ? data.category as TaskCategory : "PERSONAL";
+  const priority = ["HIGH", "MEDIUM", "LOW"].includes(String(data.priority))
+    ? data.priority as TaskPriority : "MEDIUM";
+  const status = ["ACTIVE", "INBOX", "SOMEDAY"].includes(String(data.status))
+    ? data.status as TaskStatus : "ACTIVE";
+  const rawSubtasks = Array.isArray(subtasksData?.subtasks)
+    ? subtasksData.subtasks : Array.isArray(data.subtasks) ? data.subtasks : [];
+  const subtasks = rawSubtasks.filter((item): item is Subtask =>
+    !!item && typeof item === "object" &&
+    typeof (item as Subtask).id === "string" &&
+    typeof (item as Subtask).title === "string" &&
+    typeof (item as Subtask).done === "boolean"
+  ).slice(0, 15);
+  const rawTags = Array.isArray(details?.tags) ? details.tags : Array.isArray(data.tags) ? data.tags : [];
+  const tags = rawTags.filter((tag): tag is string => typeof tag === "string").slice(0, 8);
+
+  return {
+    id,
+    userId: data.userId,
+    title: data.title,
+    notes: typeof data.notes === "string" ? data.notes : "",
+    dateKey: data.dateKey,
+    ...(typeof data.startMinute === "number" ? { startMinute: data.startMinute } : {}),
+    durationMinutes: data.durationMinutes,
+    category,
+    priority,
+    completed: data.completed === true,
+    topPriority: data.topPriority === true,
+    status,
+    ...(typeof data.actualMinutes === "number" ? { actualMinutes: data.actualMinutes } : {}),
+    tags,
+    subtasks,
+    ...(typeof details?.recurrence === "string"
+      ? { recurrence: details.recurrence }
+      : typeof data.recurrence === "string" ? { recurrence: data.recurrence } : {}),
+    createdAt: data.createdAt,
+    updatedAt: data.updatedAt,
+  };
+}
