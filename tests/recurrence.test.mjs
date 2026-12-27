@@ -9,7 +9,7 @@ test("daily and interval recurrence use Gregorian date keys",()=>{
 });
 test("weekly and workday recurrence respect Persian Saturday-based weekdays",()=>{
  assert.equal(matchesRecurrence({dateKey:"2026-12-26",recurrence:"WEEKDAYS"},"2026-12-27"),true);
- assert.equal(matchesRecurrence({dateKey:"2026-12-25",recurrence:"WEEKDAYS"},"2026-12-26"),false);
+ assert.equal(matchesRecurrence({dateKey:"2026-12-25",recurrence:"WEEKDAYS"},"2027-01-01"),false);
 });
 test("monthly day recurrence uses Persian calendar fields",()=>{
  const rule={dateKey:"2026-12-22",recurrence:"MONTHLY_DAY",recurrenceMonthlyDay:1};
