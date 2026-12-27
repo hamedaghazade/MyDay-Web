@@ -7,6 +7,7 @@ on:
       - web/bootstrap-vite-firebase
       - web/task-management-crud
       - web/fix-recurring-completion-date
+      - web/enable-stacked-preview
     types:
       - opened
       - synchronize
