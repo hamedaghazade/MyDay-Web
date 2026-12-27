@@ -12,6 +12,8 @@ import {
 } from "firebase/firestore";
 import { auth, db, googleProvider, isFirebaseConfigured } from "./firebase";
 import { createTaskCompletionId } from "./taskCompletionId.mjs";
+import { matchesRecurrence } from "./recurrence.mjs";
+import { unresolvedBlockers } from "./dependencyGraph.mjs";
 import {
   deleteTask,
   saveTask,
@@ -170,14 +172,16 @@ export default function App() {
   const today = localDateKey();
   const visibleTasks = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase("fa");
-    return tasks.filter((task) => {
+    return tasks.flatMap((task) => {
       const recurring = !!task.recurrence && task.recurrence !== "NONE";
+      const dueToday = recurring ? matchesRecurrence(task, today) : task.dateKey === today;
+      const occurrenceDateKey = dueToday ? today : task.dateKey;
       const isCompleted = recurring
-        ? completionStates[createTaskCompletionId(task.id, task.dateKey)] === true
+        ? completionStates[createTaskCompletionId(task.id, occurrenceDateKey)] === true
         : task.completed;
       const matchesFilter =
         filter === "ALL" ||
-        (filter === "TODAY" && task.dateKey === today && !isCompleted) ||
+        (filter === "TODAY" && dueToday && !isCompleted) ||
         (filter === "INBOX" && task.status === "INBOX" && !isCompleted) ||
         (filter === "SOMEDAY" && task.status === "SOMEDAY" && !isCompleted) ||
         (filter === "COMPLETED" && isCompleted);
@@ -185,7 +189,7 @@ export default function App() {
         task.title.toLocaleLowerCase("fa").includes(normalizedSearch) ||
         task.notes.toLocaleLowerCase("fa").includes(normalizedSearch) ||
         task.tags.some((tag) => tag.toLocaleLowerCase("fa").includes(normalizedSearch));
-      return matchesFilter && matchesSearch;
+      return matchesFilter && matchesSearch ? [{ ...task, occurrenceDateKey, dueToday }] : [];
     });
   }, [tasks, completionStates, filter, search, today]);
 
@@ -237,12 +241,12 @@ export default function App() {
     }
   }
 
-  async function handleToggleTask(task: TaskRecord, completed: boolean) {
+  async function handleToggleTask(task: TaskRecord, occurrenceDateKey: string, completed: boolean) {
     if (!user || !db) return;
     setActionTaskId(task.id);
     setError("");
     try {
-      await setTaskCompleted(db, user.uid, task, task.dateKey, completed);
+      await setTaskCompleted(db, user.uid, task, occurrenceDateKey, completed);
     } catch (cause) {
       setError(getErrorMessage(cause));
     } finally {
