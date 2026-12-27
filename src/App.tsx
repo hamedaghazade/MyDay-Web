@@ -630,7 +630,7 @@ export default function App() {
 
           {section === "CALENDAR" && (
             <div className="calendar-layout">
-              <JalaliCalendar selectedDate={selectedDate} today={today} tasks={tasks} onSelectDate={setSelectedDate} />
+              <JalaliCalendar selectedDate={selectedDate} today={today} tasks={tasks} workDaysMode={workDaysMode} onSelectDate={setSelectedDate} />
               <section className="agenda-panel">
                 <div className="agenda-heading">
                   <div><span className="eyebrow">برنامه روز انتخاب‌شده</span><h2>{formatJalaliDate(selectedDate, { weekday: "long", day: "numeric", month: "long" })}</h2></div>

@@ -5,6 +5,7 @@ import {
   getJalaliMonthCells,
   shiftJalaliMonth,
 } from "../jalaliCalendar.mjs";
+import { matchesRecurrence } from "../recurrence.mjs";
 import type { TaskRecord } from "../taskService";
 
 const WEEKDAYS = ["ش", "ی", "د", "س", "چ", "پ", "ج"];
@@ -13,10 +14,11 @@ type Props = {
   selectedDate: string;
   today: string;
   tasks: TaskRecord[];
+  workDaysMode: "SAT_TO_THU" | "SAT_TO_WED";
   onSelectDate: (dateKey: string) => void;
 };
 
-export function JalaliCalendar({ selectedDate, today, tasks, onSelectDate }: Props) {
+export function JalaliCalendar({ selectedDate, today, tasks, workDaysMode, onSelectDate }: Props) {
   const [monthAnchor, setMonthAnchor] = useState(selectedDate);
 
   useEffect(() => {
@@ -24,7 +26,10 @@ export function JalaliCalendar({ selectedDate, today, tasks, onSelectDate }: Pro
   }, [selectedDate]);
 
   const cells = useMemo(() => getJalaliMonthCells(monthAnchor), [monthAnchor]);
-  const taskDates = useMemo(() => new Set(tasks.map((task) => task.dateKey)), [tasks]);
+  const taskDates = useMemo(() => new Set(cells.filter((cell) => tasks.some((task) => {
+    const recurring = !!task.recurrence && task.recurrence !== "NONE";
+    return recurring ? matchesRecurrence(task, cell.dateKey, workDaysMode) : task.dateKey === cell.dateKey;
+  })).map((cell) => cell.dateKey)), [cells, tasks, workDaysMode]);
   const monthTitle = formatJalaliDate(monthAnchor, { month: "long", year: "numeric" });
 
   return (
