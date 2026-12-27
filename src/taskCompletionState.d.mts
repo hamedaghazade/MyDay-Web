@@ -1,5 +1,3 @@
-import type { createTaskCompletionId } from "./taskCompletionId.mjs";
-
 export type CompletionStateTask = {
   id: string;
   recurrence?: string | null;
