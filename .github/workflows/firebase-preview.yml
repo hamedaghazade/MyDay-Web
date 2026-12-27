@@ -10,6 +10,7 @@ on:
       - reopened
 
 permissions:
+  checks: write
   contents: read
   pull-requests: write
 
@@ -19,6 +20,8 @@ concurrency:
 
 jobs:
   preview:
+    # Only deploy the application PR, not the PR that introduces this workflow.
+    if: github.event.pull_request.head.ref == 'web/bootstrap-vite-firebase'
     runs-on: ubuntu-latest
     env:
       VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
@@ -34,8 +37,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - name: Install dependencies
-        run: npm install
+        run: npm ci
       - name: Build web app
         run: npm run build
       - name: Deploy preview channel
