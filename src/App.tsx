@@ -151,6 +151,14 @@ export default function App() {
                 <span>{user.email}</span>
               </div>
             </div>
+            <section className="uid-panel" aria-labelledby="firebase-uid-title">
+              <div className="uid-panel-heading">
+                <h2 id="firebase-uid-title">شناسه حساب Firebase</h2>
+                <span>UID</span>
+              </div>
+              <code className="uid-value" dir="ltr">{user.uid}</code>
+              <p>این شناسه را با UID همان حساب در نسخه اندروید مقایسه کنید. آن را در فضای عمومی منتشر نکنید.</p>
+            </section>
             <button className="secondary-button" onClick={handleSignOut} disabled={busy}>
               {busy ? "لطفاً صبر کنید…" : "خروج از حساب"}
             </button>
