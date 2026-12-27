@@ -1,6 +1,5 @@
 import {
   collection,
-  deleteDoc,
   deleteField,
   doc,
   getDoc,
@@ -11,6 +10,8 @@ import {
   where,
   writeBatch,
   type Firestore,
+  type DocumentReference,
+  type FieldValue,
 } from "firebase/firestore";
 
 export type TaskCategory = "WORK" | "PERSONAL" | "STUDY" | "HEALTH";
@@ -46,12 +47,6 @@ export type TaskRecord = TaskDraft & {
   updatedAt?: unknown;
   recurrence?: string;
 };
-
-const TASK_FIELDS = [
-  "title", "notes", "dateKey", "startMinute", "durationMinutes",
-  "category", "priority", "completed", "topPriority", "status",
-  "actualMinutes",
-] as const;
 
 function assertTaskDraft(draft: TaskDraft): void {
   if (!draft.title.trim() || draft.title.trim().length > 140) {
@@ -91,7 +86,6 @@ export async function saveTask(
   draft: TaskDraft,
 ): Promise<string> {
   assertTaskDraft(draft);
-  const cleanTitle = draft.title.trim();
   const taskRef = taskId
     ? doc(db, "users", uid, "tasks", taskId)
     : doc(taskCollection(db, uid));
@@ -100,7 +94,7 @@ export async function saveTask(
   const now = serverTimestamp();
 
   const core: Record<string, unknown> = {
-    title: cleanTitle,
+    title: draft.title.trim(),
     notes: draft.notes,
     dateKey: draft.dateKey,
     durationMinutes: draft.durationMinutes,
@@ -168,7 +162,7 @@ export async function setTaskCompleted(
     const completionId = `${task.id}_${task.dateKey}`;
     const completionRef = doc(db, "users", uid, "taskCompletions", completionId);
     const current = await getDoc(completionRef);
-    await updateOrCreateCompletion(db, uid, completionRef, current.exists(), task.id, task.dateKey, completed, now);
+    await updateOrCreateCompletion(completionRef, current.exists(), uid, task.id, task.dateKey, completed, now);
     return;
   }
   await updateDoc(doc(db, "users", uid, "tasks", task.id), {
@@ -178,16 +172,15 @@ export async function setTaskCompleted(
 }
 
 async function updateOrCreateCompletion(
-  db: Firestore,
-  uid: string,
-  ref: ReturnType<typeof doc>,
+  ref: DocumentReference,
   exists: boolean,
+  uid: string,
   taskId: string,
   dateKey: string,
   completed: boolean,
-  now: ReturnType<typeof serverTimestamp>,
+  now: FieldValue,
 ): Promise<void> {
-  const batch = writeBatch(db);
+  const batch = writeBatch(ref.firestore);
   if (exists) {
     batch.update(ref, { completed, updatedAt: now });
   } else {
