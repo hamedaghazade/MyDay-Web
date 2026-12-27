@@ -95,7 +95,7 @@ Android currently limits the list to 15 items and each title to 100 characters. 
 Per-occurrence completion record for recurring tasks.
 
 Fields: `userId`, `taskId`, `dateKey`, `completed`, `updatedAt`.
-Document ID must be exactly `{taskId}_{dateKey}`. A recurring task's completion state is determined from this collection for each occurrence; do not overwrite the task's single `completed` flag to represent all dates.
+Document ID must be exactly `{taskId}_{dateKey}`. The web write API requires an explicit `occurrenceDateKey` argument and must never infer the occurrence date from the task's base `dateKey`. The currently rendered task row passes its displayed date explicitly; when the UI adds future recurring occurrences, each row must pass that row's own occurrence date. A recurring task's completion state is determined from this collection for each occurrence; do not overwrite the task's single `completed` flag to represent all dates.
 
 ### countdowns/{countdownId}
 
