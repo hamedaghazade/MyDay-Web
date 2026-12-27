@@ -126,7 +126,7 @@ export async function saveTask(
     });
   }
 
-  if (draft.tags.length > 0 || detailsSnapshot?.exists()) {
+  if (taskId || draft.tags.length > 0) {
     const detailsPatch: Record<string, unknown> = {
       userId: uid,
       updatedAt: now,
@@ -135,7 +135,7 @@ export async function saveTask(
     batch.set(detailsRef, detailsPatch, { merge: true });
   }
 
-  if (draft.subtasks.length > 0 || subtasksSnapshot?.exists()) {
+  if (taskId || draft.subtasks.length > 0) {
     batch.set(subtasksRef, {
       userId: uid,
       subtasks: draft.subtasks.map((item) => ({
