@@ -192,7 +192,7 @@ export default function App() {
   const openCount = tasks.filter((task) => {
     const recurring = !!task.recurrence && task.recurrence !== "NONE";
     return recurring
-      ? completionStates[`${task.id}_${task.dateKey}`] !== true
+      ? completionStates[createTaskCompletionId(task.id, task.dateKey)] !== true
       : !task.completed;
   }).length;
   const completedCount = tasks.length - openCount;
@@ -368,7 +368,7 @@ export default function App() {
             {visibleTasks.map((task) => {
               const recurring = !!task.recurrence && task.recurrence !== "NONE";
               const completed = recurring
-                ? completionStates[`${task.id}_${task.dateKey}`] === true
+                ? completionStates[createTaskCompletionId(task.id, task.dateKey)] === true
                 : task.completed;
               return (
                 <article className={completed ? "task-card is-completed" : "task-card"} key={task.id}>
