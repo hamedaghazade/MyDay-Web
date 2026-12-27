@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { matchesRecurrence, nextOccurrenceDateKey } from "../dist/recurrence.js";
+import { matchesRecurrence, nextOccurrenceDateKey } from "../src/recurrence.mjs";
 
 test("daily and interval recurrence use Gregorian date keys",()=>{
  const rule={dateKey:"2026-12-27",recurrence:"INTERVAL_DAYS",recurrenceInterval:2};
