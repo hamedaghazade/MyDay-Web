@@ -1,0 +1,88 @@
+import {
+  AlertCircle,
+  CalendarDays,
+  Clock3,
+  Flag,
+  ListChecks,
+  Pencil,
+  RefreshCw,
+  Tag,
+  Trash2,
+} from "lucide-react";
+import { formatJalaliDate } from "../jalaliCalendar.mjs";
+import type { TaskRecord } from "../taskService";
+
+export type TaskOccurrence = TaskRecord & {
+  occurrenceDateKey: string;
+  dueToday: boolean;
+};
+
+type Props = {
+  task: TaskOccurrence;
+  completed: boolean;
+  blockers: Pick<TaskRecord, "id" | "title">[];
+  busy: boolean;
+  onToggle: (completed: boolean) => void;
+  onEdit: () => void;
+  onDelete: () => void;
+};
+
+export function TaskCard({ task, completed, blockers, busy, onToggle, onEdit, onDelete }: Props) {
+  const completedSubtasks = task.subtasks.filter((item) => item.done).length;
+  const recurring = !!task.recurrence && task.recurrence !== "NONE";
+
+  return (
+    <article className={completed ? "task-card is-completed" : "task-card"}>
+      <label className="completion-control" title={completed ? "بازگرداندن به حالت انجام‌نشده" : "علامت‌گذاری به‌عنوان انجام‌شده"}>
+        <input
+          type="checkbox"
+          checked={completed}
+          disabled={busy || blockers.length > 0}
+          onChange={(event) => onToggle(event.target.checked)}
+          aria-label={completed ? `بازگرداندن ${task.title} به حالت باز` : `تکمیل ${task.title}`}
+        />
+        <span aria-hidden="true" />
+      </label>
+
+      <div className="task-main">
+        <div className="task-title-row">
+          <h3>{task.title}</h3>
+          {task.topPriority && <span className="task-badge top-priority-label">اولویت اصلی</span>}
+          {recurring && <span className="task-badge recurrence-label"><RefreshCw size={12} /> تکرارشونده</span>}
+          {task.priority === "HIGH" && <span className="task-badge high-priority-label"><Flag size={12} /> مهم</span>}
+        </div>
+
+        {task.notes && <p className="task-notes">{task.notes}</p>}
+
+        <div className="task-meta">
+          <span><CalendarDays size={13} />{formatJalaliDate(task.occurrenceDateKey, { day: "numeric", month: "short" })}</span>
+          {task.startMinute !== undefined && <span><Clock3 size={13} />{new Intl.NumberFormat("fa-IR").format(Math.floor(task.startMinute / 60)).padStart(2, "0")}:{String(task.startMinute % 60).padStart(2, "0")}</span>}
+          <span><Clock3 size={13} />{new Intl.NumberFormat("fa-IR").format(task.durationMinutes)} دقیقه</span>
+          <span><Tag size={13} />{task.category === "WORK" ? "کاری" : task.category === "STUDY" ? "آموزشی" : task.category === "HEALTH" ? "سلامت" : "شخصی"}</span>
+          <span className={`priority-${task.priority.toLowerCase()}`}>اولویت {task.priority === "HIGH" ? "زیاد" : task.priority === "LOW" ? "کم" : "متوسط"}</span>
+          <span>{task.status === "INBOX" ? "صندوق ورودی" : task.status === "SOMEDAY" ? "شاید در آینده" : "فعال"}</span>
+        </div>
+
+        {blockers.length > 0 && (
+          <div className="dependency-warning"><AlertCircle size={14} />در انتظار پیش‌نیاز: {blockers.map((item) => item.title).join("، ")}</div>
+        )}
+
+        {task.tags.length > 0 && (
+          <div className="tag-row">{task.tags.map((tag) => <span className="tag" key={tag}>#{tag}</span>)}</div>
+        )}
+
+        {task.subtasks.length > 0 && (
+          <div className="subtask-progress">
+            <span><ListChecks size={13} />{new Intl.NumberFormat("fa-IR").format(completedSubtasks)} از {new Intl.NumberFormat("fa-IR").format(task.subtasks.length)} زیروظیفه</span>
+            <span className="progress-track"><span style={{ width: `${completedSubtasks / task.subtasks.length * 100}%` }} /></span>
+          </div>
+        )}
+      </div>
+
+      <div className="task-actions">
+        <button type="button" className="icon-button" aria-label={`ویرایش ${task.title}`} title="ویرایش" onClick={onEdit} disabled={busy}><Pencil size={16} /></button>
+        <button type="button" className="icon-button danger-action" aria-label={`حذف ${task.title}`} title="حذف" onClick={onDelete} disabled={busy}><Trash2 size={16} /></button>
+      </div>
+    </article>
+  );
+}

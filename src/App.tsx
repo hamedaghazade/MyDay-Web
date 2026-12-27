@@ -12,6 +12,27 @@ import {
   type DocumentData,
 } from "firebase/firestore";
 import { auth, db, googleProvider, isFirebaseConfigured } from "./firebase";
+import {
+  ArrowUpRight,
+  BarChart3,
+  CalendarDays,
+  CheckCircle2,
+  ChevronLeft,
+  ClipboardList,
+  Clock3,
+  Flag,
+  Inbox,
+  LogOut,
+  Moon,
+  Plus,
+  Search,
+  Sun,
+  Target,
+  UserCircle,
+} from "lucide-react";
+import { formatJalaliDate } from "./jalaliCalendar.mjs";
+import { JalaliCalendar } from "./components/JalaliCalendar";
+import { TaskCard } from "./components/TaskCard";
 import { createTaskCompletionId } from "./taskCompletionId.mjs";
 import { isTaskCompletedForOccurrence } from "./taskCompletionState.mjs";
 import { matchesRecurrence } from "./recurrence.mjs";
@@ -30,6 +51,15 @@ import {
 } from "./taskService";
 
 type TaskFilter = "ALL" | "TODAY" | "INBOX" | "SOMEDAY" | "COMPLETED";
+type AppSection = "TASKS" | "CALENDAR" | "INSIGHTS";
+
+const TASK_FILTERS: [TaskFilter, string][] = [
+  ["ALL", "همه"],
+  ["TODAY", "امروز"],
+  ["INBOX", "صندوق ورودی"],
+  ["SOMEDAY", "شاید در آینده"],
+  ["COMPLETED", "انجام‌شده"],
+];
 
 const CATEGORY_LABELS: Record<TaskCategory, string> = {
   WORK: "کاری",
@@ -42,11 +72,7 @@ const PRIORITY_LABELS: Record<TaskPriority, string> = {
   MEDIUM: "متوسط",
   LOW: "کم",
 };
-const STATUS_LABELS: Record<TaskStatus, string> = {
-  ACTIVE: "فعال",
-  INBOX: "صندوق ورودی",
-  SOMEDAY: "شاید در آینده",
-};
+
 
 function localDateKey(date = new Date()): string {
   const year = date.getFullYear();
@@ -60,12 +86,6 @@ function toTimeValue(minutes?: number): string {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
-function formatDate(dateKey: string): string {
-  const date = new Date(`${dateKey}T00:00:00`);
-  return Number.isNaN(date.getTime())
-    ? dateKey
-    : new Intl.DateTimeFormat("fa-IR", { day: "numeric", month: "short", year: "numeric" }).format(date);
-}
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "عملیات ناموفق بود. دوباره تلاش کنید.";
@@ -85,6 +105,17 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [editorTask, setEditorTask] = useState<TaskRecord | null | undefined>(undefined);
   const [actionTaskId, setActionTaskId] = useState("");
+  const [section, setSection] = useState<AppSection>("TASKS");
+  const [selectedDate, setSelectedDate] = useState(localDateKey());
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    if (typeof window === "undefined") return "light";
+    return window.localStorage.getItem("myday-theme") === "dark" ? "dark" : "light";
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    window.localStorage.setItem("myday-theme", theme);
+  }, [theme]);
 
   useEffect(() => {
     if (!auth) {
@@ -220,6 +251,45 @@ export default function App() {
   }).length;
   const completedCount = tasks.length - openCount;
 
+  const todayTasks = useMemo(() => tasks.flatMap((task) => {
+    const recurring = !!task.recurrence && task.recurrence !== "NONE";
+    const due = recurring ? matchesRecurrence(task, today, workDaysMode) : task.dateKey === today;
+    return due ? [{ ...task, occurrenceDateKey: today, dueToday: true }] : [];
+  }), [tasks, today, workDaysMode]);
+
+  const selectedDateTasks = useMemo(() => tasks.flatMap((task) => {
+    const recurring = !!task.recurrence && task.recurrence !== "NONE";
+    const due = recurring ? matchesRecurrence(task, selectedDate, workDaysMode) : task.dateKey === selectedDate;
+    return due ? [{ ...task, occurrenceDateKey: selectedDate, dueToday: selectedDate === today }] : [];
+  }), [tasks, selectedDate, today, workDaysMode]);
+
+  const overdueCount = tasks.filter((task) => {
+    if (task.recurrence && task.recurrence !== "NONE") return false;
+    return task.dateKey < today && !isTaskCompletedForOccurrence(task, completionStates, task.dateKey);
+  }).length;
+
+  const completionRate = tasks.length ? Math.round((completedCount / tasks.length) * 100) : 0;
+  const categoryStats = Object.entries(CATEGORY_LABELS).map(([key, label]) => ({
+    label,
+    count: tasks.filter((task) => task.category === key).length,
+  }));
+  const priorityStats = Object.entries(PRIORITY_LABELS).map(([key, label]) => ({
+    label,
+    count: tasks.filter((task) => task.priority === key).length,
+    key,
+  }));
+  const todayFocusTasks = todayTasks.filter((task) => task.topPriority || task.priority === "HIGH").slice(0, 3);
+
+  const selectFilter = (nextFilter: TaskFilter) => {
+    setSection("TASKS");
+    setFilter(nextFilter);
+  };
+
+  const selectSection = (nextSection: AppSection) => {
+    setSection(nextSection);
+    if (nextSection === "TASKS") setFilter("TODAY");
+  };
+
   async function handleGoogleSignIn() {
     if (!auth) return;
     setBusy(true);
@@ -290,156 +360,353 @@ export default function App() {
 
   if (!isFirebaseConfigured) {
     return (
-      <main className="page-shell">
-        <header className="topbar"><a className="brand" href="./"><span className="brand-mark">م</span><span>MyDay</span></a></header>
-        <section className="welcome-card">
-          <div className="eyebrow">مدیریت روزانه</div>
-          <h1>پیکربندی Firebase تکمیل نشده است.</h1>
-          <p className="intro">متغیرهای محیطی برنامه وب باید در تنظیمات پروژه تعریف شوند.</p>
+      <main className="auth-shell">
+        <section className="auth-card setup-card">
+          <a className="brand" href="./"><span className="brand-mark"><CheckCircle2 size={20} /></span><span>MyDay</span></a>
+          <div className="eyebrow">راه‌اندازی نسخه وب</div>
+          <h1>اتصال به فضای ابری هنوز آماده نیست.</h1>
+          <p className="intro">متغیرهای Firebase را در تنظیمات محیطی پروژه تعریف کنید تا ورود و همگام‌سازی فعال شود.</p>
         </section>
       </main>
     );
   }
 
   if (!authReady) {
-    return <main className="loading-screen">در حال بررسی وضعیت ورود…</main>;
+    return <main className="loading-screen"><div className="loading-orbit" /><span>در حال بررسی وضعیت ورود…</span></main>;
   }
 
   if (!user) {
     return (
-      <main className="page-shell auth-page">
-        <header className="topbar">
-          <a className="brand" href="./"><span className="brand-mark">م</span><span>MyDay</span></a>
-          <span className="topbar-note">مدیریت روزانه</span>
-        </header>
-        <section className="welcome-card auth-card">
+      <main className="auth-shell">
+        <div className="auth-glow auth-glow-one" />
+        <div className="auth-glow auth-glow-two" />
+        <section className="auth-card">
+          <a className="brand auth-brand" href="./">
+            <span className="brand-mark"><CheckCircle2 size={20} /></span>
+            <span>MyDay</span>
+          </a>
+          <div className="auth-art" aria-hidden="true">
+            <div className="auth-art-ring ring-one" />
+            <div className="auth-art-ring ring-two" />
+            <div className="auth-art-center"><Target size={38} strokeWidth={1.5} /></div>
+            <span className="auth-art-dot dot-one" />
+            <span className="auth-art-dot dot-two" />
+            <span className="auth-art-dot dot-three" />
+          </div>
           <div className="eyebrow">فضای شخصی برنامه‌ریزی</div>
-          <h1>روزت را با وضوح بیشتری مدیریت کن.</h1>
-          <p className="intro">برای مشاهده و مدیریت کارهایی که در نسخه اندروید ثبت کرده‌اید، با همان حساب Google وارد شوید.</p>
+          <h1>روزت را با وضوح و تمرکز بیشتری پیش ببر.</h1>
+          <p className="intro">کارها، اولویت‌ها و برنامه روزانه‌ات را در یک فضای ساده مدیریت کن؛ اطلاعات با نسخه اندروید همگام می‌ماند.</p>
           <button className="google-button" onClick={handleGoogleSignIn} disabled={busy}>
             <GoogleMark />{busy ? "در حال اتصال…" : "ورود با حساب Google"}
           </button>
           {error && <p className="error" role="alert">{error}</p>}
+          <div className="auth-footnote"><CheckCircle2 size={15} /> ورود با همان حساب Google نسخه اندروید</div>
         </section>
-        <footer className="footer"><span>MyDay</span><span>نسخه وب</span></footer>
+        <footer className="auth-footer"><span>MyDay</span><span>نسخه وب · طراحی راست‌چین</span></footer>
       </main>
     );
   }
 
+  const pageTitle = section === "CALENDAR"
+    ? "تقویم برنامه‌ریزی"
+    : section === "INSIGHTS"
+      ? "گزارش عملکرد"
+      : filter === "TODAY"
+        ? "برنامه امروز"
+        : filter === "INBOX"
+          ? "صندوق ورودی"
+          : filter === "SOMEDAY"
+            ? "شاید در آینده"
+            : filter === "COMPLETED"
+              ? "کارهای انجام‌شده"
+              : "همه کارها";
+
+  const pageDescription = section === "CALENDAR"
+    ? "برنامه و موعدهای خود را در تقویم شمسی مرور کنید."
+    : section === "INSIGHTS"
+      ? "نمایی خلاصه از وضعیت کارها و توزیع اولویت‌ها."
+      : filter === "TODAY"
+        ? formatJalaliDate(today, { weekday: "long", day: "numeric", month: "long", year: "numeric" })
+        : "کارها را ثبت کنید، اولویت بدهید و روند انجام آن‌ها را دنبال کنید.";
+
   return (
-    <main className="app-shell">
-      <header className="app-header">
-        <a className="brand" href="./"><span className="brand-mark">م</span><span>MyDay</span></a>
-        <div className="account-area">
-          {user.photoURL && <img className="avatar" src={user.photoURL} alt="" />}
-          <span className="account-email">{user.displayName || user.email}</span>
-          <button className="text-button" onClick={handleSignOut} disabled={busy}>خروج</button>
-        </div>
-      </header>
+    <main className="app-frame">
+      <aside className="sidebar">
+        <a className="brand sidebar-brand" href="./" onClick={(event) => { event.preventDefault(); selectFilter("TODAY"); }}>
+          <span className="brand-mark"><CheckCircle2 size={21} /></span>
+          <span className="brand-copy"><strong>MyDay</strong><small>برنامه‌ریز روزانه</small></span>
+        </a>
 
-      <section className="dashboard-heading">
-        <div>
-          <div className="eyebrow">فضای شخصی شما</div>
-          <h1>مدیریت کارها</h1>
-          <p>کارها را ثبت کنید، اولویت بدهید و روند انجام آن‌ها را دنبال کنید.</p>
-        </div>
-        <button className="primary-button add-task-button" onClick={() => setEditorTask(null)}>
-          <span aria-hidden="true">＋</span> کار جدید
-        </button>
-      </section>
+        <div className="sidebar-scroll">
+          <div className="sidebar-label">فضای کار</div>
+          <nav className="sidebar-nav" aria-label="ناوبری اصلی">
+            <button type="button" className={"nav-link" + (section === "TASKS" && filter === "TODAY" ? " active" : "")} onClick={() => { selectFilter("TODAY"); setSelectedDate(today); }}>
+              <CalendarDays size={18} /><span>برنامه امروز</span><kbd>۱</kbd>
+            </button>
+            <button type="button" className={"nav-link" + (section === "CALENDAR" ? " active" : "")} onClick={() => selectSection("CALENDAR")}>
+              <CalendarDays size={18} /><span>تقویم</span>
+            </button>
+            <button type="button" className={"nav-link" + (section === "TASKS" && filter === "ALL" ? " active" : "")} onClick={() => selectFilter("ALL")}>
+              <ClipboardList size={18} /><span>همه کارها</span><em>{new Intl.NumberFormat("fa-IR").format(tasks.length)}</em>
+            </button>
+            <button type="button" className={"nav-link" + (section === "TASKS" && filter === "INBOX" ? " active" : "")} onClick={() => selectFilter("INBOX")}>
+              <Inbox size={18} /><span>صندوق ورودی</span>
+            </button>
+            <button type="button" className={"nav-link" + (section === "TASKS" && filter === "SOMEDAY" ? " active" : "")} onClick={() => selectFilter("SOMEDAY")}>
+              <Target size={18} /><span>شاید در آینده</span>
+            </button>
+            <button type="button" className={"nav-link" + (section === "TASKS" && filter === "COMPLETED" ? " active" : "")} onClick={() => selectFilter("COMPLETED")}>
+              <CheckCircle2 size={18} /><span>انجام‌شده‌ها</span>
+            </button>
+          </nav>
 
-      <section className="stats-row" aria-label="خلاصه کارها">
-        <div className="stat-card"><span>همه کارها</span><strong>{tasks.length}</strong></div>
-        <div className="stat-card"><span>در انتظار انجام</span><strong>{openCount}</strong></div>
-        <div className="stat-card"><span>انجام‌شده</span><strong>{completedCount}</strong></div>
-        <div className="stat-card"><span>کارهای امروز</span><strong>{tasks.filter((task) => task.dateKey === today || (!!task.recurrence && matchesRecurrence(task, today, workDaysMode))).length}</strong></div>
-      </section>
+          <div className="sidebar-label sidebar-label-spaced">مرور و تحلیل</div>
+          <nav className="sidebar-nav">
+            <button type="button" className={"nav-link" + (section === "INSIGHTS" ? " active" : "")} onClick={() => selectSection("INSIGHTS")}>
+              <BarChart3 size={18} /><span>گزارش عملکرد</span>
+            </button>
+          </nav>
 
-      <section className="task-workspace">
-        <div className="workspace-toolbar">
-          <div className="filter-tabs" role="tablist" aria-label="فیلتر کارها">
-            {([
-              ["ALL", "همه"],
-              ["TODAY", "امروز"],
-              ["INBOX", "صندوق ورودی"],
-              ["SOMEDAY", "شاید در آینده"],
-              ["COMPLETED", "انجام‌شده"],
-            ] as [TaskFilter, string][]).map(([key, label]) => (
-              <button key={key} role="tab" aria-selected={filter === key}
-                className={filter === key ? "filter-tab active" : "filter-tab"}
-                onClick={() => setFilter(key)}>{label}</button>
-            ))}
+          <div className="sidebar-note">
+            <span className="sidebar-note-icon"><Target size={17} /></span>
+            <div><strong>یک کار، یک تمرکز</strong><p>اولویت‌های اصلی را مشخص کن و قدم‌به‌قدم پیش برو.</p></div>
           </div>
-          <label className="search-box">
-            <span aria-hidden="true">⌕</span>
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="جست‌وجو در عنوان، یادداشت و برچسب…" />
-          </label>
         </div>
 
-        {dataStatus === "loading" && <div className="empty-state">در حال همگام‌سازی کارها…</div>}
-        {dataStatus === "error" && <div className="inline-error" role="alert">{dataError}</div>}
-        {dataStatus === "ready" && visibleTasks.length === 0 && (
-          <div className="empty-state">
-            <span className="empty-icon">✓</span>
-            <h2>{search ? "نتیجه‌ای پیدا نشد" : "در این بخش کاری وجود ندارد"}</h2>
-            <p>{search ? "عبارت جست‌وجو را تغییر دهید." : "برای شروع، اولین کار خود را ثبت کنید."}</p>
-            {!search && <button className="primary-button" onClick={() => setEditorTask(null)}>ایجاد اولین کار</button>}
+        <div className="sidebar-footer">
+          <div className="profile-row">
+            {user.photoURL
+              ? <img className="avatar" src={user.photoURL} alt="" />
+              : <span className="avatar avatar-fallback"><UserCircle size={20} /></span>}
+            <span className="profile-copy"><strong>{user.displayName || "کاربر MyDay"}</strong><small>{user.email}</small></span>
           </div>
-        )}
-        {dataStatus === "ready" && visibleTasks.length > 0 && (
-          <div className="task-list">
-            {visibleTasks.map((task) => {
-              const recurring = !!task.recurrence && task.recurrence !== "NONE";
-              const completed = recurring
-                ? completionStates[createTaskCompletionId(task.id, task.occurrenceDateKey)] === true
-                : task.completed;
-              const blockers = unresolvedBlockers(task, dependencyTasks);
-              return (
-                <article className={completed ? "task-card is-completed" : "task-card"} key={task.id}>
-                  <label className="completion-control" title={completed ? "بازگرداندن به حالت انجام‌نشده" : "علامت‌گذاری به‌عنوان انجام‌شده"}>
-                    <input type="checkbox" checked={completed} disabled={actionTaskId === task.id || blockers.length > 0}
-                      onChange={(event) => void handleToggleTask(task, task.occurrenceDateKey, event.target.checked)} />
-                    <span aria-hidden="true" />
-                  </label>
-                  <div className="task-main">
-                    <div className="task-title-row">
-                      <h2>{task.title}</h2>
-                      {task.topPriority && <span className="top-priority-label">اولویت اصلی</span>}
-                      {recurring && <span className="recurrence-label">تکرارشونده</span>}
-                    </div>
-                    {task.notes && <p className="task-notes">{task.notes}</p>}
-                    <div className="task-meta">
-                      <span>{formatDate(task.occurrenceDateKey)}</span>
-                      {task.startMinute !== undefined && <span>{toTimeValue(task.startMinute)}</span>}
-                      <span>{task.durationMinutes} دقیقه</span>
-                      <span>{CATEGORY_LABELS[task.category]}</span>
-                      <span className={`priority-${task.priority.toLowerCase()}`}>اولویت {PRIORITY_LABELS[task.priority]}</span>
-                      <span>{STATUS_LABELS[task.status]}</span>
-                    </div>
-                    {blockers.length > 0 && <div className="dependency-warning">در انتظار پیش‌نیاز: {blockers.map((item) => item.title).join("، ")}</div>}
-                    {task.tags.length > 0 && <div className="tag-row">{task.tags.map((tag) => <span className="tag" key={tag}>#{tag}</span>)}</div>}
-                    {task.subtasks.length > 0 && (
-                      <div className="subtask-progress">
-                        <span>{task.subtasks.filter((item) => item.done).length} از {task.subtasks.length} زیروظیفه</span>
-                        <span className="progress-track"><span style={{ width: `${task.subtasks.filter((item) => item.done).length / task.subtasks.length * 100}%` }} /></span>
-                      </div>
-                    )}
+          <div className="sidebar-footer-actions">
+            <button type="button" className="footer-action" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+              <span>{theme === "dark" ? "حالت روشن" : "حالت تاریک"}</span>
+            </button>
+            <button type="button" className="footer-action logout-action" onClick={handleSignOut} disabled={busy}>
+              <LogOut size={16} /><span>خروج</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <div className="app-main">
+        <header className="topbar">
+          <div className="topbar-context">
+            <div className="mobile-brand"><span className="brand-mark"><CheckCircle2 size={18} /></span><strong>MyDay</strong></div>
+            <div className={"sync-indicator " + (dataStatus === "ready" ? "is-connected" : "")}>
+              <span className="sync-dot" />
+              {dataStatus === "ready" ? "همگام با فضای ابری" : dataStatus === "loading" ? "در حال همگام‌سازی" : "وضعیت اتصال"}
+            </div>
+          </div>
+          <div className="topbar-actions">
+            <button type="button" className="icon-button theme-button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? "فعال‌سازی حالت روشن" : "فعال‌سازی حالت تاریک"}>
+              {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+            <button type="button" className="primary-button add-task-button" onClick={() => setEditorTask(null)}>
+              <Plus size={18} /><span>کار جدید</span>
+            </button>
+            <button type="button" className="topbar-logout" onClick={handleSignOut} disabled={busy} aria-label="خروج از حساب"><LogOut size={17} /></button>
+          </div>
+        </header>
+
+        <div className="content-shell">
+          <section className="dashboard-heading">
+            <div>
+              <div className="eyebrow">{section === "CALENDAR" ? "برنامه‌ریزی" : section === "INSIGHTS" ? "نمای کلی" : "فضای شخصی شما"}</div>
+              <h1>{pageTitle}</h1>
+              <p>{pageDescription}</p>
+            </div>
+            <div className="heading-date">
+              <CalendarDays size={17} />
+              <span>{formatJalaliDate(today, { day: "numeric", month: "long", year: "numeric" })}</span>
+            </div>
+          </section>
+
+          {section === "TASKS" && (
+            <>
+              <section className="stats-row" aria-label="خلاصه کارها">
+                <button type="button" className="stat-card" onClick={() => selectFilter("ALL")}>
+                  <span className="stat-icon sage"><ClipboardList size={18} /></span>
+                  <span className="stat-copy"><small>همه کارها</small><strong>{new Intl.NumberFormat("fa-IR").format(tasks.length)}</strong></span>
+                  <ArrowUpRight className="stat-arrow" size={16} />
+                </button>
+                <button type="button" className="stat-card" onClick={() => selectFilter("TODAY")}>
+                  <span className="stat-icon amber"><Clock3 size={18} /></span>
+                  <span className="stat-copy"><small>در انتظار انجام</small><strong>{new Intl.NumberFormat("fa-IR").format(openCount)}</strong></span>
+                  <ArrowUpRight className="stat-arrow" size={16} />
+                </button>
+                <button type="button" className="stat-card" onClick={() => selectFilter("COMPLETED")}>
+                  <span className="stat-icon green"><CheckCircle2 size={18} /></span>
+                  <span className="stat-copy"><small>انجام‌شده</small><strong>{new Intl.NumberFormat("fa-IR").format(completedCount)}</strong></span>
+                  <ArrowUpRight className="stat-arrow" size={16} />
+                </button>
+                <button type="button" className="stat-card" onClick={() => { selectFilter("TODAY"); setSelectedDate(today); }}>
+                  <span className="stat-icon blue"><CalendarDays size={18} /></span>
+                  <span className="stat-copy"><small>کارهای امروز</small><strong>{new Intl.NumberFormat("fa-IR").format(todayTasks.length)}</strong></span>
+                  <ArrowUpRight className="stat-arrow" size={16} />
+                </button>
+              </section>
+
+              {filter === "TODAY" && todayFocusTasks.length > 0 && (
+                <section className="focus-panel">
+                  <div className="focus-panel-heading">
+                    <div><span className="eyebrow">تمرکز امروز</span><h2>اولویت‌های اصلی</h2></div>
+                    <span className="focus-count">{new Intl.NumberFormat("fa-IR").format(todayFocusTasks.length)} مورد</span>
                   </div>
-                  <div className="task-actions">
-                    <button className="icon-button" aria-label={`ویرایش ${task.title}`} title="ویرایش" onClick={() => setEditorTask(task)}>✎</button>
-                    <button className="icon-button danger-action" aria-label={`حذف ${task.title}`} title="حذف" disabled={actionTaskId === task.id} onClick={() => void handleDeleteTask(task)}>⌫</button>
+                  <div className="focus-list">
+                    {todayFocusTasks.map((task, index) => (
+                      <button type="button" className="focus-item" key={task.id} onClick={() => setEditorTask(task)}>
+                        <span className="focus-index">{new Intl.NumberFormat("fa-IR").format(index + 1)}</span>
+                        <span className="focus-copy"><strong>{task.title}</strong><small>{task.startMinute === undefined ? "بدون ساعت مشخص" : toTimeValue(task.startMinute)} · {CATEGORY_LABELS[task.category]}</small></span>
+                        <ArrowUpRight size={16} />
+                      </button>
+                    ))}
                   </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
+                </section>
+              )}
 
-      <footer className="app-footer">
-        <span>MyDay · همگام‌سازی مستقیم با Firestore</span>
-        <span>حساب: {user.email}</span>
-      </footer>
+              <section className="task-workspace">
+                <div className="workspace-toolbar">
+                  <div className="workspace-title">
+                    <div><span className="eyebrow">فهرست کارها</span><h2>{pageTitle}</h2></div>
+                    <span className="result-count">{new Intl.NumberFormat("fa-IR").format(visibleTasks.length)} مورد</span>
+                  </div>
+                  <div className="toolbar-controls">
+                    <div className="filter-tabs" role="tablist" aria-label="فیلتر کارها">
+                      {TASK_FILTERS.map(([key, label]) => (
+                        <button key={key} role="tab" aria-selected={filter === key}
+                          className={filter === key ? "filter-tab active" : "filter-tab"}
+                          onClick={() => selectFilter(key)}>{label}</button>
+                      ))}
+                    </div>
+                    <label className="search-box">
+                      <Search size={16} aria-hidden="true" />
+                      <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="جست‌وجو در عنوان، یادداشت و برچسب…" />
+                    </label>
+                  </div>
+                </div>
+
+                {dataStatus === "loading" && <div className="empty-state"><div className="loading-orbit" /><h2>در حال همگام‌سازی کارها…</h2><p>اطلاعات فضای ابری در حال دریافت است.</p></div>}
+                {dataStatus === "error" && <div className="inline-error" role="alert">{dataError}</div>}
+                {dataStatus === "ready" && visibleTasks.length === 0 && (
+                  <div className="empty-state">
+                    <span className="empty-icon"><CheckCircle2 size={22} /></span>
+                    <h2>{search ? "نتیجه‌ای پیدا نشد" : "در این بخش کاری وجود ندارد"}</h2>
+                    <p>{search ? "عبارت جست‌وجو را تغییر دهید." : "برای شروع، اولین کار خود را ثبت کنید."}</p>
+                    {!search && <button className="primary-button" onClick={() => setEditorTask(null)}><Plus size={17} />ایجاد اولین کار</button>}
+                  </div>
+                )}
+                {dataStatus === "ready" && visibleTasks.length > 0 && (
+                  <div className="task-list">
+                    {visibleTasks.map((task) => {
+                      const completed = isTaskCompletedForOccurrence(task, completionStates, task.occurrenceDateKey);
+                      const blockers = unresolvedBlockers(task, dependencyTasks);
+                      return (
+                        <TaskCard
+                          key={task.id}
+                          task={task}
+                          completed={completed}
+                          blockers={blockers}
+                          busy={actionTaskId === task.id}
+                          onToggle={(next) => void handleToggleTask(task, task.occurrenceDateKey, next)}
+                          onEdit={() => setEditorTask(task)}
+                          onDelete={() => void handleDeleteTask(task)}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+
+          {section === "CALENDAR" && (
+            <div className="calendar-layout">
+              <JalaliCalendar selectedDate={selectedDate} today={today} tasks={tasks} onSelectDate={setSelectedDate} />
+              <section className="agenda-panel">
+                <div className="agenda-heading">
+                  <div><span className="eyebrow">برنامه روز انتخاب‌شده</span><h2>{formatJalaliDate(selectedDate, { weekday: "long", day: "numeric", month: "long" })}</h2></div>
+                  <span className="result-count">{new Intl.NumberFormat("fa-IR").format(selectedDateTasks.length)} مورد</span>
+                </div>
+                {selectedDateTasks.length === 0 ? (
+                  <div className="empty-state compact-empty"><span className="empty-icon"><CalendarDays size={21} /></span><h2>برای این روز کاری ثبت نشده</h2><p>می‌توانید یک کار جدید برای این تاریخ ایجاد کنید.</p><button className="primary-button" onClick={() => setEditorTask(null)}><Plus size={16} />ثبت کار</button></div>
+                ) : (
+                  <div className="task-list agenda-list">
+                    {selectedDateTasks.map((task) => (
+                      <TaskCard
+                        key={task.id}
+                        task={task}
+                        completed={isTaskCompletedForOccurrence(task, completionStates, task.occurrenceDateKey)}
+                        blockers={unresolvedBlockers(task, dependencyTasks)}
+                        busy={actionTaskId === task.id}
+                        onToggle={(next) => void handleToggleTask(task, task.occurrenceDateKey, next)}
+                        onEdit={() => setEditorTask(task)}
+                        onDelete={() => void handleDeleteTask(task)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+
+          {section === "INSIGHTS" && (
+            <div className="insights-page">
+              <section className="insight-hero">
+                <div><span className="eyebrow">پیشرفت کلی</span><h2>تا اینجا {new Intl.NumberFormat("fa-IR").format(completionRate)}٪ از کارها تکمیل شده‌اند.</h2><p>این شاخص بر اساس وضعیت فعلی کارهای ثبت‌شده محاسبه می‌شود.</p></div>
+                <div className="insight-ring" style={{ "--progress": completionRate + "%" } as React.CSSProperties}><strong>{new Intl.NumberFormat("fa-IR").format(completionRate)}٪</strong></div>
+              </section>
+              <div className="insight-grid">
+                <section className="insight-card">
+                  <div className="insight-card-heading"><div><span className="eyebrow">تقسیم‌بندی</span><h2>دسته‌بندی کارها</h2></div><ClipboardList size={19} /></div>
+                  {categoryStats.map((item) => (
+                    <div className="metric-row" key={item.label}>
+                      <div><span>{item.label}</span><strong>{new Intl.NumberFormat("fa-IR").format(item.count)}</strong></div>
+                      <span className="metric-track"><i style={{ width: (tasks.length ? item.count / tasks.length * 100 : 0) + "%" }} /></span>
+                    </div>
+                  ))}
+                </section>
+                <section className="insight-card">
+                  <div className="insight-card-heading"><div><span className="eyebrow">توزیع</span><h2>سطح اولویت</h2></div><Flag size={19} /></div>
+                  {priorityStats.map((item) => (
+                    <div className="metric-row" key={item.key}>
+                      <div><span>{item.label}</span><strong>{new Intl.NumberFormat("fa-IR").format(item.count)}</strong></div>
+                      <span className={"metric-track priority-track-" + item.key.toLowerCase()}><i style={{ width: (tasks.length ? item.count / tasks.length * 100 : 0) + "%" }} /></span>
+                    </div>
+                  ))}
+                </section>
+                <section className="insight-card overdue-card">
+                  <div className="insight-card-heading"><div><span className="eyebrow">نیازمند توجه</span><h2>موعدهای گذشته</h2></div><Clock3 size={19} /></div>
+                  <strong className="overdue-number">{new Intl.NumberFormat("fa-IR").format(overdueCount)}</strong>
+                  <p>کارهای غیرتکراری که تاریخ آن‌ها گذشته و هنوز تکمیل نشده‌اند.</p>
+                  <button type="button" className="text-link" onClick={() => selectFilter("ALL")}>مشاهده همه کارها <ChevronLeft size={15} /></button>
+                </section>
+                <section className="insight-card completion-card">
+                  <div className="insight-card-heading"><div><span className="eyebrow">وضعیت امروز</span><h2>کارهای امروز</h2></div><CalendarDays size={19} /></div>
+                  <strong className="overdue-number">{new Intl.NumberFormat("fa-IR").format(todayTasks.length)}</strong>
+                  <p>{new Intl.NumberFormat("fa-IR").format(todayTasks.filter((task) => isTaskCompletedForOccurrence(task, completionStates, task.occurrenceDateKey)).length)} مورد از کارهای امروز تکمیل شده‌اند.</p>
+                  <button type="button" className="text-link" onClick={() => selectFilter("TODAY")}>رفتن به برنامه امروز <ChevronLeft size={15} /></button>
+                </section>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <footer className="app-footer">
+          <span>MyDay · همگام‌سازی مستقیم با Firestore</span>
+          <span>حساب: {user.email}</span>
+        </footer>
+
+        <nav className="mobile-nav" aria-label="ناوبری موبایل">
+          <button type="button" className={section === "TASKS" && filter === "TODAY" ? "mobile-nav-item active" : "mobile-nav-item"} onClick={() => { selectFilter("TODAY"); setSelectedDate(today); }}><CalendarDays size={18} /><span>امروز</span></button>
+          <button type="button" className={section === "CALENDAR" ? "mobile-nav-item active" : "mobile-nav-item"} onClick={() => selectSection("CALENDAR")}><CalendarDays size={18} /><span>تقویم</span></button>
+          <button type="button" className={section === "TASKS" && filter === "ALL" ? "mobile-nav-item active" : "mobile-nav-item"} onClick={() => selectFilter("ALL")}><ClipboardList size={18} /><span>همه</span></button>
+          <button type="button" className={section === "TASKS" && filter === "INBOX" ? "mobile-nav-item active" : "mobile-nav-item"} onClick={() => selectFilter("INBOX")}><Inbox size={18} /><span>ورودی</span></button>
+        </nav>
+      </div>
 
       {error && <div className="toast-error" role="alert">{error}<button onClick={() => setError("")} aria-label="بستن">×</button></div>}
       {editorTask !== undefined && (
