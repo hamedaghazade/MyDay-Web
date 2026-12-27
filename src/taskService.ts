@@ -171,6 +171,7 @@ export async function setTaskCompleted(
   task: Pick<TaskRecord, "id" | "recurrence" | "recurrenceMode" | "dateKey" | "recurrenceEndDateKey" | "recurrenceInterval" | "recurrenceWeekDays" | "recurrenceMonthlyDay" | "recurrenceMonthlyLastWeekday" | "recurrenceMaxCount" | "recurrenceCompletedCount" | "subtasks">,
   occurrenceDateKey: string,
   completed: boolean,
+  workDaysMode: "SAT_TO_THU" | "SAT_TO_WED" = "SAT_TO_THU",
 ): Promise<void> {
   const now = serverTimestamp();
   if (task.recurrence && task.recurrence !== "NONE" && task.recurrenceMode === "AFTER_COMPLETION") {
@@ -180,7 +181,7 @@ export async function setTaskCompleted(
       return;
     }
     const nextCount = (task.recurrenceCompletedCount ?? 0) + 1;
-    const nextDate = nextDateAfterCompletion(task, occurrenceDateKey);
+    const nextDate = nextDateAfterCompletion(task, occurrenceDateKey, workDaysMode);
     const batch = writeBatch(db);
     if (nextDate) {
       batch.update(taskRef, { dateKey: nextDate, completed: false, updatedAt: now });
