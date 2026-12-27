@@ -130,7 +130,7 @@ export async function saveTask(
     const detailsPatch: Record<string, unknown> = {
       userId: uid,
       updatedAt: now,
-      tags: draft.tags.length ? [...new Set(draft.tags.map((tag) => tag.trim()))] : deleteField(),
+      tags: [...new Set(draft.tags.map((tag) => tag.trim()))],
     };
     batch.set(detailsRef, detailsPatch, { merge: true });
   }
