@@ -1,4 +1,5 @@
 import { createTaskCompletionId } from "./taskCompletionId.mjs";
+import { nextDateAfterCompletion } from "./recurrence.mjs";
 import {
   collection,
   deleteField,
@@ -167,11 +168,38 @@ export async function saveTask(
 export async function setTaskCompleted(
   db: Firestore,
   uid: string,
-  task: Pick<TaskRecord, "id" | "recurrence">,
+  task: Pick<TaskRecord, "id" | "recurrence" | "recurrenceMode" | "dateKey" | "recurrenceEndDateKey" | "recurrenceInterval" | "recurrenceWeekDays" | "recurrenceMonthlyDay" | "recurrenceMonthlyLastWeekday" | "recurrenceMaxCount" | "recurrenceCompletedCount" | "subtasks">,
   occurrenceDateKey: string,
   completed: boolean,
 ): Promise<void> {
   const now = serverTimestamp();
+  if (task.recurrence && task.recurrence !== "NONE" && task.recurrenceMode === "AFTER_COMPLETION") {
+    const taskRef = doc(db, "users", uid, "tasks", task.id);
+    if (!completed) {
+      await updateDoc(taskRef, { completed: false, updatedAt: now });
+      return;
+    }
+    const nextCount = (task.recurrenceCompletedCount ?? 0) + 1;
+    const nextDate = nextDateAfterCompletion(task, occurrenceDateKey);
+    const batch = writeBatch(db);
+    if (nextDate) {
+      batch.update(taskRef, { dateKey: nextDate, completed: false, updatedAt: now });
+      batch.set(doc(db, "users", uid, "taskSubtasks", task.id), {
+        userId: uid,
+        subtasks: task.subtasks.map((item) => ({ ...item, done: false })),
+        updatedAt: now,
+      }, { merge: true });
+    } else {
+      batch.update(taskRef, { completed: true, updatedAt: now });
+    }
+    batch.set(doc(db, "users", uid, "taskDetails", task.id), {
+      userId: uid,
+      recurrenceCompletedCount: nextCount,
+      updatedAt: now,
+    }, { merge: true });
+    await batch.commit();
+    return;
+  }
   if (task.recurrence && task.recurrence !== "NONE") {
     const completionId = createTaskCompletionId(task.id, occurrenceDateKey);
     const completionRef = doc(db, "users", uid, "taskCompletions", completionId);
@@ -179,12 +207,8 @@ export async function setTaskCompleted(
     await updateOrCreateCompletion(completionRef, current.exists(), uid, task.id, occurrenceDateKey, completed, now);
     return;
   }
-  await updateDoc(doc(db, "users", uid, "tasks", task.id), {
-    completed,
-    updatedAt: now,
-  });
+  await updateDoc(doc(db, "users", uid, "tasks", task.id), { completed, updatedAt: now });
 }
-
 async function updateOrCreateCompletion(
   ref: DocumentReference,
   exists: boolean,
