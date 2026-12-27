@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { matchesRecurrence, nextOccurrenceDateKey } from "../src/recurrence.mjs";
+import { matchesRecurrence, nextOccurrenceDateKey, nextDateAfterCompletion } from "../src/recurrence.mjs";
 
 test("daily and interval recurrence use Gregorian date keys",()=>{
  const rule={dateKey:"2026-12-27",recurrence:"INTERVAL_DAYS",recurrenceInterval:2};
@@ -21,4 +21,37 @@ test("end date and max count stop occurrences",()=>{
 });
 test("finds the next uncompleted due occurrence",()=>{
  assert.equal(nextOccurrenceDateKey({dateKey:"2026-12-27",recurrence:"DAILY"},"2026-12-28"),"2026-12-28");
+});
+test("daily recurrence honors Android interval semantics",()=>{
+ const rule={dateKey:"2026-12-27",recurrence:"DAILY",recurrenceInterval:3};
+ assert.equal(matchesRecurrence(rule,"2026-12-30"),true);
+ assert.equal(matchesRecurrence(rule,"2026-12-29"),false);
+});
+test("weekly recurrence repeats on the origin weekday at interval weeks",()=>{
+ const rule={dateKey:"2026-12-26",recurrence:"WEEKLY",recurrenceInterval:2};
+ assert.equal(matchesRecurrence(rule,"2027-01-09"),true);
+ assert.equal(matchesRecurrence(rule,"2027-01-02"),false);
+});
+test("after-completion mode only matches the current anchor date",()=>{
+ const rule={dateKey:"2026-12-27",recurrence:"DAILY",recurrenceMode:"AFTER_COMPLETION"};
+ assert.equal(matchesRecurrence(rule,"2026-12-27"),true);
+ assert.equal(matchesRecurrence(rule,"2026-12-28"),false);
+ assert.equal(nextDateAfterCompletion(rule,"2026-12-27"),"2026-12-28");
+});
+test("monthly last weekday is calculated from the actual Jalali month end",()=>{
+ const rule={dateKey:"2026-12-22",recurrence:"MONTHLY_LAST_WEEKDAY",recurrenceMonthlyLastWeekday:6};
+ const next=nextDateAfterCompletion(rule,"2026-12-22");
+ assert.ok(next);
+ assert.equal(matchesRecurrence(rule,next),true);
+ assert.equal(nextDateAfterCompletion(rule,"2026-12-22"),next);
+});
+test("yearly recurrence clamps dates to the target Jalali month length",()=>{
+ const rule={dateKey:"2026-03-20",recurrence:"YEARLY"};
+ const next=nextDateAfterCompletion(rule,"2026-03-20");
+ assert.ok(next);
+ assert.equal(matchesRecurrence(rule,next),true);
+});
+test("max occurrence count and end date stop after-completion scheduling",()=>{
+ assert.equal(nextDateAfterCompletion({dateKey:"2026-12-27",recurrence:"DAILY",recurrenceMaxCount:1},"2026-12-27"),null);
+ assert.equal(nextDateAfterCompletion({dateKey:"2026-12-27",recurrence:"DAILY",recurrenceEndDateKey:"2026-12-27"},"2026-12-27"),null);
 });
