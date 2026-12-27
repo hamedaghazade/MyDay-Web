@@ -7,6 +7,7 @@ import {
 } from "firebase/auth";
 import {
   collection,
+  doc,
   onSnapshot,
   type DocumentData,
 } from "firebase/firestore";
@@ -76,6 +77,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
   const [completionStates, setCompletionStates] = useState<Record<string, boolean>>({});
+  const [workDaysMode, setWorkDaysMode] = useState<"SAT_TO_THU" | "SAT_TO_WED">("SAT_TO_THU");
   const [dataStatus, setDataStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [dataError, setDataError] = useState("");
   const [filter, setFilter] = useState<TaskFilter>("ALL");
@@ -98,6 +100,7 @@ export default function App() {
     if (!user || !db) {
       setTasks([]);
       setCompletionStates({});
+      setWorkDaysMode("SAT_TO_THU");
       setDataStatus("idle");
       setDataError("");
       return;
@@ -149,6 +152,14 @@ export default function App() {
       },
       (cause) => { setDataError(cause.message); setDataStatus("error"); },
     );
+    const stopPreferences = onSnapshot(
+      doc(db, "users", user.uid, "settings", "preferences"),
+      (snapshot) => {
+        const mode = snapshot.data()?.workDaysMode;
+        setWorkDaysMode(mode === "SAT_TO_WED" ? "SAT_TO_WED" : "SAT_TO_THU");
+      },
+      () => setWorkDaysMode("SAT_TO_THU"),
+    );
     const stopCompletions = onSnapshot(
       collection(db, "users", user.uid, "taskCompletions"),
       (snapshot) => {
@@ -166,20 +177,21 @@ export default function App() {
       stopDetails();
       stopSubtasks();
       stopCompletions();
+      stopPreferences();
     };
   }, [user]);
 
   const today = localDateKey();
   const dependencyTasks = useMemo(() => tasks.map((task) => {
     const recurring = !!task.recurrence && task.recurrence !== "NONE";
-    const occurrenceDateKey = recurring && matchesRecurrence(task, today) ? today : task.dateKey;
+    const occurrenceDateKey = recurring && matchesRecurrence(task, today, workDaysMode) ? today : task.dateKey;
     return {
       ...task,
       completed: recurring
         ? completionStates[createTaskCompletionId(task.id, occurrenceDateKey)] === true
         : task.completed,
     };
-  }), [tasks, completionStates, today]);
+  }), [tasks, completionStates, today, workDaysMode]);
 
   const visibleTasks = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase("fa");
@@ -202,7 +214,7 @@ export default function App() {
         task.tags.some((tag) => tag.toLocaleLowerCase("fa").includes(normalizedSearch));
       return matchesFilter && matchesSearch ? [{ ...task, occurrenceDateKey, dueToday }] : [];
     });
-  }, [tasks, completionStates, filter, search, today]);
+  }, [tasks, completionStates, filter, search, today, workDaysMode]);
 
   const openCount = tasks.filter((task) => {
     const recurring = !!task.recurrence && task.recurrence !== "NONE";
@@ -258,7 +270,7 @@ export default function App() {
     setActionTaskId(task.id);
     setError("");
     try {
-      await setTaskCompleted(db, user.uid, task, occurrenceDateKey, completed);
+      await setTaskCompleted(db, user.uid, task, occurrenceDateKey, completed, workDaysMode);
     } catch (cause) {
       setError(getErrorMessage(cause));
     } finally {
