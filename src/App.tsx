@@ -170,6 +170,17 @@ export default function App() {
   }, [user]);
 
   const today = localDateKey();
+  const dependencyTasks = useMemo(() => tasks.map((task) => {
+    const recurring = !!task.recurrence && task.recurrence !== "NONE";
+    const occurrenceDateKey = recurring && matchesRecurrence(task, today) ? today : task.dateKey;
+    return {
+      ...task,
+      completed: recurring
+        ? completionStates[createTaskCompletionId(task.id, occurrenceDateKey)] === true
+        : task.completed,
+    };
+  }), [tasks, completionStates, today]);
+
   const visibleTasks = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase("fa");
     return tasks.flatMap((task) => {
@@ -375,7 +386,7 @@ export default function App() {
               const completed = recurring
                 ? completionStates[createTaskCompletionId(task.id, task.occurrenceDateKey)] === true
                 : task.completed;
-              const blockers = unresolvedBlockers(task, tasks);
+              const blockers = unresolvedBlockers(task, dependencyTasks);
               return (
                 <article className={completed ? "task-card is-completed" : "task-card"} key={task.id}>
                   <label className="completion-control" title={completed ? "بازگرداندن به حالت انجام‌نشده" : "علامت‌گذاری به‌عنوان انجام‌شده"}>
