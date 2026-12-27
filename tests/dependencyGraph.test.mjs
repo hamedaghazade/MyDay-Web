@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {sanitizeBlockedBy,wouldCreateDependencyCycle,unresolvedBlockers} from "../dist/dependencyGraph.js";
+import {sanitizeBlockedBy,wouldCreateDependencyCycle,unresolvedBlockers} from "../src/dependencyGraph.mjs";
 test("sanitizes self, blanks and duplicate blockers",()=>assert.deepEqual(sanitizeBlockedBy("a",["a"," b ","b","","c"]),["b","c"]));
 test("detects self-dependency and indirect cycles",()=>{
  const tasks=[{id:"a",blockedBy:[],completed:false},{id:"b",blockedBy:["a"],completed:false}];
