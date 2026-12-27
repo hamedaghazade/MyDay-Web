@@ -12,6 +12,8 @@ import {
 } from "firebase/firestore";
 import { auth, db, googleProvider, isFirebaseConfigured } from "./firebase";
 import { createTaskCompletionId } from "./taskCompletionId.mjs";
+import { matchesRecurrence } from "./recurrence.mjs";
+import { unresolvedBlockers, sanitizeBlockedBy, wouldCreateDependencyCycle } from "./dependencyGraph.mjs";
 import {
   deleteTask,
   saveTask,
@@ -168,16 +170,29 @@ export default function App() {
   }, [user]);
 
   const today = localDateKey();
+  const dependencyTasks = useMemo(() => tasks.map((task) => {
+    const recurring = !!task.recurrence && task.recurrence !== "NONE";
+    const occurrenceDateKey = recurring && matchesRecurrence(task, today) ? today : task.dateKey;
+    return {
+      ...task,
+      completed: recurring
+        ? completionStates[createTaskCompletionId(task.id, occurrenceDateKey)] === true
+        : task.completed,
+    };
+  }), [tasks, completionStates, today]);
+
   const visibleTasks = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase("fa");
-    return tasks.filter((task) => {
+    return tasks.flatMap((task) => {
       const recurring = !!task.recurrence && task.recurrence !== "NONE";
+      const dueToday = recurring ? matchesRecurrence(task, today) : task.dateKey === today;
+      const occurrenceDateKey = dueToday ? today : task.dateKey;
       const isCompleted = recurring
-        ? completionStates[createTaskCompletionId(task.id, task.dateKey)] === true
+        ? completionStates[createTaskCompletionId(task.id, occurrenceDateKey)] === true
         : task.completed;
       const matchesFilter =
         filter === "ALL" ||
-        (filter === "TODAY" && task.dateKey === today && !isCompleted) ||
+        (filter === "TODAY" && dueToday && !isCompleted) ||
         (filter === "INBOX" && task.status === "INBOX" && !isCompleted) ||
         (filter === "SOMEDAY" && task.status === "SOMEDAY" && !isCompleted) ||
         (filter === "COMPLETED" && isCompleted);
@@ -185,14 +200,15 @@ export default function App() {
         task.title.toLocaleLowerCase("fa").includes(normalizedSearch) ||
         task.notes.toLocaleLowerCase("fa").includes(normalizedSearch) ||
         task.tags.some((tag) => tag.toLocaleLowerCase("fa").includes(normalizedSearch));
-      return matchesFilter && matchesSearch;
+      return matchesFilter && matchesSearch ? [{ ...task, occurrenceDateKey, dueToday }] : [];
     });
   }, [tasks, completionStates, filter, search, today]);
 
   const openCount = tasks.filter((task) => {
     const recurring = !!task.recurrence && task.recurrence !== "NONE";
+    const occurrenceDateKey = recurring && matchesRecurrence(task, today) ? today : task.dateKey;
     return recurring
-      ? completionStates[createTaskCompletionId(task.id, task.dateKey)] !== true
+      ? completionStates[createTaskCompletionId(task.id, occurrenceDateKey)] !== true
       : !task.completed;
   }).length;
   const completedCount = tasks.length - openCount;
@@ -237,12 +253,12 @@ export default function App() {
     }
   }
 
-  async function handleToggleTask(task: TaskRecord, completed: boolean) {
+  async function handleToggleTask(task: TaskRecord, occurrenceDateKey: string, completed: boolean) {
     if (!user || !db) return;
     setActionTaskId(task.id);
     setError("");
     try {
-      await setTaskCompleted(db, user.uid, task, task.dateKey, completed);
+      await setTaskCompleted(db, user.uid, task, occurrenceDateKey, completed);
     } catch (cause) {
       setError(getErrorMessage(cause));
     } finally {
@@ -329,7 +345,7 @@ export default function App() {
         <div className="stat-card"><span>همه کارها</span><strong>{tasks.length}</strong></div>
         <div className="stat-card"><span>در انتظار انجام</span><strong>{openCount}</strong></div>
         <div className="stat-card"><span>انجام‌شده</span><strong>{completedCount}</strong></div>
-        <div className="stat-card"><span>کارهای امروز</span><strong>{tasks.filter((task) => task.dateKey === today).length}</strong></div>
+        <div className="stat-card"><span>کارهای امروز</span><strong>{tasks.filter((task) => task.dateKey === today || (!!task.recurrence && matchesRecurrence(task, today))).length}</strong></div>
       </section>
 
       <section className="task-workspace">
@@ -368,13 +384,14 @@ export default function App() {
             {visibleTasks.map((task) => {
               const recurring = !!task.recurrence && task.recurrence !== "NONE";
               const completed = recurring
-                ? completionStates[createTaskCompletionId(task.id, task.dateKey)] === true
+                ? completionStates[createTaskCompletionId(task.id, task.occurrenceDateKey)] === true
                 : task.completed;
+              const blockers = unresolvedBlockers(task, dependencyTasks);
               return (
                 <article className={completed ? "task-card is-completed" : "task-card"} key={task.id}>
                   <label className="completion-control" title={completed ? "بازگرداندن به حالت انجام‌نشده" : "علامت‌گذاری به‌عنوان انجام‌شده"}>
-                    <input type="checkbox" checked={completed} disabled={actionTaskId === task.id}
-                      onChange={(event) => void handleToggleTask(task, event.target.checked)} />
+                    <input type="checkbox" checked={completed} disabled={actionTaskId === task.id || blockers.length > 0}
+                      onChange={(event) => void handleToggleTask(task, task.occurrenceDateKey, event.target.checked)} />
                     <span aria-hidden="true" />
                   </label>
                   <div className="task-main">
@@ -385,13 +402,14 @@ export default function App() {
                     </div>
                     {task.notes && <p className="task-notes">{task.notes}</p>}
                     <div className="task-meta">
-                      <span>{formatDate(task.dateKey)}</span>
+                      <span>{formatDate(task.occurrenceDateKey)}</span>
                       {task.startMinute !== undefined && <span>{toTimeValue(task.startMinute)}</span>}
                       <span>{task.durationMinutes} دقیقه</span>
                       <span>{CATEGORY_LABELS[task.category]}</span>
                       <span className={`priority-${task.priority.toLowerCase()}`}>اولویت {PRIORITY_LABELS[task.priority]}</span>
                       <span>{STATUS_LABELS[task.status]}</span>
                     </div>
+                    {blockers.length > 0 && <div className="dependency-warning">در انتظار پیش‌نیاز: {blockers.map((item) => item.title).join("، ")}</div>}
                     {task.tags.length > 0 && <div className="tag-row">{task.tags.map((tag) => <span className="tag" key={tag}>#{tag}</span>)}</div>}
                     {task.subtasks.length > 0 && (
                       <div className="subtask-progress">
@@ -420,6 +438,7 @@ export default function App() {
       {editorTask !== undefined && (
         <TaskEditor
           task={editorTask}
+          tasks={tasks}
           saving={actionTaskId === "new" || (!!editorTask && actionTaskId === editorTask.id)}
           onClose={() => setEditorTask(undefined)}
           onSave={handleSaveTask}
@@ -431,11 +450,13 @@ export default function App() {
 
 function TaskEditor({
   task,
+  tasks,
   saving,
   onClose,
   onSave,
 }: {
   task: TaskRecord | null;
+  tasks: TaskRecord[];
   saving: boolean;
   onClose: () => void;
   onSave: (draft: TaskDraft) => Promise<void>;
@@ -452,6 +473,7 @@ function TaskEditor({
   const [topPriority, setTopPriority] = useState(task?.topPriority ?? false);
   const [tags, setTags] = useState(task?.tags.join(", ") ?? "");
   const [subtasks, setSubtasks] = useState<Subtask[]>(task?.subtasks ?? []);
+  const [blockedBy, setBlockedBy] = useState<string[]>(task?.blockedBy ?? []);
   const [newSubtask, setNewSubtask] = useState("");
   const [formError, setFormError] = useState("");
 
@@ -471,6 +493,11 @@ function TaskEditor({
     }
     if (cleanTags.length > 8) { setFormError("حداکثر ۸ برچسب مجاز است."); return; }
     if (subtasks.length > 15) { setFormError("حداکثر ۱۵ زیروظیفه مجاز است."); return; }
+    const cleanBlockedBy = task ? sanitizeBlockedBy(task.id, blockedBy) : [];
+    if (cleanBlockedBy.length > 10) { setFormError("حداکثر ۱۰ پیش‌نیاز مجاز است."); return; }
+    if (task && wouldCreateDependencyCycle(task.id, cleanBlockedBy, tasks)) {
+      setFormError("این انتخاب باعث ایجاد چرخه وابستگی می‌شود."); return;
+    }
 
     await onSave({
       title: title.trim(),
@@ -486,6 +513,7 @@ function TaskEditor({
       ...(parsedActual !== undefined ? { actualMinutes: parsedActual } : {}),
       tags: cleanTags,
       subtasks,
+      blockedBy: cleanBlockedBy,
     });
   }
 
@@ -525,6 +553,24 @@ function TaskEditor({
           </div>
           <label className="toggle-field"><input type="checkbox" checked={topPriority} onChange={(event) => setTopPriority(event.target.checked)} /><span>نمایش در سه اولویت اصلی روز</span></label>
           <label className="field full-field"><span>برچسب‌ها</span><input value={tags} onChange={(event) => setTags(event.target.value)} placeholder="با ویرگول جدا کنید؛ مثال: گزارش، فوری" /><small>حداکثر ۸ برچسب؛ هرکدام تا ۲۴ نویسه</small></label>
+
+          <div className="dependency-editor">
+            <div className="subtask-editor-heading"><strong>پیش‌نیازهای این کار</strong><span>{blockedBy.length}/۱۰</span></div>
+            {!task ? <small>برای افزودن پیش‌نیاز، ابتدا کار را ایجاد و سپس ویرایش کنید.</small> : (
+              <div className="dependency-options">
+                {tasks.filter((item) => item.id !== task.id).map((item) => (
+                  <label className="dependency-option" key={item.id}>
+                    <input type="checkbox" checked={blockedBy.includes(item.id)} disabled={!blockedBy.includes(item.id) && blockedBy.length >= 10}
+                      onChange={(event) => setBlockedBy((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} />
+                    <span>{item.title}</span>
+                    {item.completed && <small>انجام‌شده</small>}
+                  </label>
+                ))}
+                {tasks.length <= 1 && <small>کار دیگری برای انتخاب وجود ندارد.</small>}
+              </div>
+            )}
+            <small>تا زمانی که پیش‌نیازها انجام نشوند، امکان تکمیل این کار وجود ندارد. چرخه وابستگی هنگام ذخیره بررسی می‌شود.</small>
+          </div>
 
           <div className="subtask-editor">
             <div className="subtask-editor-heading"><strong>زیروظیفه‌ها</strong><span>{subtasks.length}/۱۵</span></div>

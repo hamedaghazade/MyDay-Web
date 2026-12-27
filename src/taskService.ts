@@ -1,4 +1,5 @@
 import { createTaskCompletionId } from "./taskCompletionId.mjs";
+import { nextDateAfterCompletion } from "./recurrence.mjs";
 import {
   collection,
   deleteField,
@@ -39,6 +40,7 @@ export type TaskDraft = {
   actualMinutes?: number;
   tags: string[];
   subtasks: Subtask[];
+  blockedBy: string[];
 };
 
 export type TaskRecord = TaskDraft & {
@@ -47,6 +49,15 @@ export type TaskRecord = TaskDraft & {
   createdAt?: unknown;
   updatedAt?: unknown;
   recurrence?: string;
+  recurrenceEndDateKey?: string | null;
+  recurrenceMode?: string | null;
+  recurrenceInterval?: number;
+  recurrenceWeekDays?: number[];
+  recurrenceMonthlyDay?: number | null;
+  recurrenceMonthlyLastWeekday?: number | null;
+  recurrenceMaxCount?: number | null;
+  recurrenceCompletedCount?: number;
+  blockedBy: string[];
 };
 
 function assertTaskDraft(draft: TaskDraft): void {
@@ -73,6 +84,9 @@ function assertTaskDraft(draft: TaskDraft): void {
   }
   if (draft.subtasks.length > 15 || draft.subtasks.some((item) => !item.title.trim() || item.title.length > 100)) {
     throw new Error("حداکثر ۱۵ زیروظیفه با عنوان حداکثر ۱۰۰ نویسه مجاز است.");
+  }
+  if (draft.blockedBy.length > 10 || draft.blockedBy.some((id) => !id.trim())) {
+    throw new Error("حداکثر ۱۰ پیش‌نیاز معتبر مجاز است.");
   }
 }
 
@@ -104,6 +118,7 @@ export async function saveTask(
     completed: draft.completed,
     topPriority: draft.topPriority,
     status: draft.status,
+    blockedBy: [...new Set(draft.blockedBy)],
     updatedAt: now,
   };
   if (draft.startMinute !== undefined) core.startMinute = draft.startMinute;
@@ -153,11 +168,38 @@ export async function saveTask(
 export async function setTaskCompleted(
   db: Firestore,
   uid: string,
-  task: Pick<TaskRecord, "id" | "recurrence">,
+  task: Pick<TaskRecord, "id" | "recurrence" | "recurrenceMode" | "dateKey" | "recurrenceEndDateKey" | "recurrenceInterval" | "recurrenceWeekDays" | "recurrenceMonthlyDay" | "recurrenceMonthlyLastWeekday" | "recurrenceMaxCount" | "recurrenceCompletedCount" | "subtasks">,
   occurrenceDateKey: string,
   completed: boolean,
 ): Promise<void> {
   const now = serverTimestamp();
+  if (task.recurrence && task.recurrence !== "NONE" && task.recurrenceMode === "AFTER_COMPLETION") {
+    const taskRef = doc(db, "users", uid, "tasks", task.id);
+    if (!completed) {
+      await updateDoc(taskRef, { completed: false, updatedAt: now });
+      return;
+    }
+    const nextCount = (task.recurrenceCompletedCount ?? 0) + 1;
+    const nextDate = nextDateAfterCompletion(task, occurrenceDateKey);
+    const batch = writeBatch(db);
+    if (nextDate) {
+      batch.update(taskRef, { dateKey: nextDate, completed: false, updatedAt: now });
+      batch.set(doc(db, "users", uid, "taskSubtasks", task.id), {
+        userId: uid,
+        subtasks: task.subtasks.map((item) => ({ ...item, done: false })),
+        updatedAt: now,
+      }, { merge: true });
+    } else {
+      batch.update(taskRef, { completed: true, updatedAt: now });
+    }
+    batch.set(doc(db, "users", uid, "taskDetails", task.id), {
+      userId: uid,
+      recurrenceCompletedCount: nextCount,
+      updatedAt: now,
+    }, { merge: true });
+    await batch.commit();
+    return;
+  }
   if (task.recurrence && task.recurrence !== "NONE") {
     const completionId = createTaskCompletionId(task.id, occurrenceDateKey);
     const completionRef = doc(db, "users", uid, "taskCompletions", completionId);
@@ -165,12 +207,8 @@ export async function setTaskCompleted(
     await updateOrCreateCompletion(completionRef, current.exists(), uid, task.id, occurrenceDateKey, completed, now);
     return;
   }
-  await updateDoc(doc(db, "users", uid, "tasks", task.id), {
-    completed,
-    updatedAt: now,
-  });
+  await updateDoc(doc(db, "users", uid, "tasks", task.id), { completed, updatedAt: now });
 }
-
 async function updateOrCreateCompletion(
   ref: DocumentReference,
   exists: boolean,
@@ -252,9 +290,31 @@ export function toTaskRecord(
     ...(typeof data.actualMinutes === "number" ? { actualMinutes: data.actualMinutes } : {}),
     tags,
     subtasks,
-    ...(typeof details?.recurrence === "string"
-      ? { recurrence: details.recurrence }
-      : typeof data.recurrence === "string" ? { recurrence: data.recurrence } : {}),
+    ...(() => {
+      const read = (key: string) => Object.prototype.hasOwnProperty.call(details ?? {}, key)
+        ? details?.[key] : data[key];
+      const recurrence = read("recurrence");
+      const recurrenceEndDateKey = read("recurrenceEndDateKey");
+      const recurrenceMode = read("recurrenceMode");
+      const recurrenceInterval = read("recurrenceInterval");
+      const recurrenceWeekDays = read("recurrenceWeekDays");
+      const recurrenceMonthlyDay = read("recurrenceMonthlyDay");
+      const recurrenceMonthlyLastWeekday = read("recurrenceMonthlyLastWeekday");
+      const recurrenceMaxCount = read("recurrenceMaxCount");
+      const recurrenceCompletedCount = read("recurrenceCompletedCount");
+      return {
+        ...(typeof recurrence === "string" ? { recurrence } : {}),
+        ...(typeof recurrenceEndDateKey === "string" ? { recurrenceEndDateKey } : {}),
+        ...(typeof recurrenceMode === "string" ? { recurrenceMode } : {}),
+        ...(typeof recurrenceInterval === "number" ? { recurrenceInterval } : {}),
+        ...(Array.isArray(recurrenceWeekDays) ? { recurrenceWeekDays: recurrenceWeekDays.filter((x): x is number => typeof x === "number") } : {}),
+        ...(typeof recurrenceMonthlyDay === "number" ? { recurrenceMonthlyDay } : {}),
+        ...(typeof recurrenceMonthlyLastWeekday === "number" ? { recurrenceMonthlyLastWeekday } : {}),
+        ...(typeof recurrenceMaxCount === "number" ? { recurrenceMaxCount } : {}),
+        ...(typeof recurrenceCompletedCount === "number" ? { recurrenceCompletedCount } : {}),
+      };
+    })(),
+    blockedBy: Array.isArray(data.blockedBy) ? data.blockedBy.filter((x): x is string => typeof x === "string") : [],
     createdAt: data.createdAt,
     updatedAt: data.updatedAt,
   };
