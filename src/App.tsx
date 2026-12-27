@@ -5,13 +5,27 @@ import {
   signOut,
   type User,
 } from "firebase/auth";
-import { auth, googleProvider, isFirebaseConfigured } from "./firebase";
+import {
+  collection,
+  onSnapshot,
+} from "firebase/firestore";
+import { auth, db, googleProvider, isFirebaseConfigured } from "./firebase";
+
+type TaskPreview = {
+  id: string;
+  title: string;
+  dateKey: string;
+  completed: boolean;
+};
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [tasks, setTasks] = useState<TaskPreview[]>([]);
+  const [dataStatus, setDataStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [dataError, setDataError] = useState("");
 
   useEffect(() => {
     if (!auth) {
@@ -23,6 +37,43 @@ export default function App() {
       setAuthReady(true);
     });
   }, []);
+
+  // Read-only first integration: listen only to the signed-in user's task collection.
+  useEffect(() => {
+    if (!user || !db) {
+      setTasks([]);
+      setDataStatus("idle");
+      setDataError("");
+      return;
+    }
+
+    setDataStatus("loading");
+    setDataError("");
+    return onSnapshot(
+      collection(db, "users", user.uid, "tasks"),
+      (snapshot) => {
+        const nextTasks: TaskPreview[] = [];
+        snapshot.forEach((taskDoc) => {
+          const data = taskDoc.data();
+          // Ignore malformed or unexpectedly foreign records; security rules remain authoritative.
+          if (data.userId !== user.uid || typeof data.title !== "string") return;
+          nextTasks.push({
+            id: taskDoc.id,
+            title: data.title,
+            dateKey: typeof data.dateKey === "string" ? data.dateKey : "",
+            completed: data.completed === true,
+          });
+        });
+        nextTasks.sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+        setTasks(nextTasks);
+        setDataStatus("ready");
+      },
+      (cause) => {
+        setDataError(cause.message || "خواندن اطلاعات از Firestore ناموفق بود.");
+        setDataStatus("error");
+      },
+    );
+  }, [user]);
 
   async function handleGoogleSignIn() {
     if (!auth) return;
@@ -67,7 +118,7 @@ export default function App() {
         <h1 id="page-title">روزت را با وضوح بیشتری مدیریت کن.</h1>
         <p className="intro">
           نسخه وب MyDay برای موبایل، تبلت و دسکتاپ در حال آماده‌سازی است.
-          در این مرحله زیرساخت ورود و پوسته واکنش‌گرا فراهم شده است.
+          در این مرحله زیرساخت ورود و اتصال فقط‌خواندنی به اطلاعات کارها فراهم شده است.
         </p>
 
         {!isFirebaseConfigured ? (
@@ -99,8 +150,33 @@ export default function App() {
               {busy ? "لطفاً صبر کنید…" : "خروج از حساب"}
             </button>
             <p className="status">
-              ورود با موفقیت انجام شده است؛ همگام‌سازی داده‌ها هنوز فعال نیست.
+              ورود با موفقیت انجام شده است. اتصال Firestore فقط‌خواندنی است و هیچ داده‌ای تغییر نمی‌کند.
             </p>
+            <section className="task-preview" aria-labelledby="task-preview-title">
+              <div className="task-preview-heading">
+                <h2 id="task-preview-title">کارهای ذخیره‌شده</h2>
+                {dataStatus === "ready" && <span>{tasks.length} کار</span>}
+              </div>
+              {dataStatus === "loading" && <p className="status">در حال خواندن کارها…</p>}
+              {dataStatus === "error" && (
+                <p className="error" role="alert">{dataError}</p>
+              )}
+              {dataStatus === "ready" && tasks.length === 0 && (
+                <p className="status">برای این حساب، کاری در مجموعه tasks پیدا نشد.</p>
+              )}
+              {dataStatus === "ready" && tasks.length > 0 && (
+                <ul className="task-list">
+                  {tasks.slice(0, 12).map((task) => (
+                    <li key={task.id} className={task.completed ? "task-done" : ""}>
+                      <span className="task-state" aria-hidden="true">{task.completed ? "✓" : "○"}</span>
+                      <span className="task-title">{task.title}</span>
+                      {task.dateKey && <time>{task.dateKey}</time>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="read-only-note">نمایش آزمایشی · فقط خواندن · حداکثر ۱۲ مورد</p>
+            </section>
           </div>
         ) : (
           <button
