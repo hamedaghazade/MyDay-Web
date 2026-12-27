@@ -1,3 +1,4 @@
+import { createTaskCompletionId } from "./taskCompletionId.mjs";
 import {
   collection,
   deleteField,
@@ -152,15 +153,16 @@ export async function saveTask(
 export async function setTaskCompleted(
   db: Firestore,
   uid: string,
-  task: Pick<TaskRecord, "id" | "dateKey" | "recurrence">,
+  task: Pick<TaskRecord, "id" | "recurrence">,
+  occurrenceDateKey: string,
   completed: boolean,
 ): Promise<void> {
   const now = serverTimestamp();
   if (task.recurrence && task.recurrence !== "NONE") {
-    const completionId = `${task.id}_${task.dateKey}`;
+    const completionId = createTaskCompletionId(task.id, occurrenceDateKey);
     const completionRef = doc(db, "users", uid, "taskCompletions", completionId);
     const current = await getDoc(completionRef);
-    await updateOrCreateCompletion(completionRef, current.exists(), uid, task.id, task.dateKey, completed, now);
+    await updateOrCreateCompletion(completionRef, current.exists(), uid, task.id, occurrenceDateKey, completed, now);
     return;
   }
   await updateDoc(doc(db, "users", uid, "tasks", task.id), {

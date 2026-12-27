@@ -11,6 +11,7 @@ import {
   type DocumentData,
 } from "firebase/firestore";
 import { auth, db, googleProvider, isFirebaseConfigured } from "./firebase";
+import { createTaskCompletionId } from "./taskCompletionId.mjs";
 import {
   deleteTask,
   saveTask,
@@ -150,7 +151,7 @@ export default function App() {
       collection(db, "users", user.uid, "taskCompletions"),
       (snapshot) => {
         completionRows = Object.fromEntries(snapshot.docs.map((item) => [
-          `${item.data().taskId}_${item.data().dateKey}`,
+          createTaskCompletionId(String(item.data().taskId), String(item.data().dateKey)),
           item.data().completed === true,
         ]));
         publish();
@@ -172,7 +173,7 @@ export default function App() {
     return tasks.filter((task) => {
       const recurring = !!task.recurrence && task.recurrence !== "NONE";
       const isCompleted = recurring
-        ? completionStates[`${task.id}_${task.dateKey}`] === true
+        ? completionStates[createTaskCompletionId(task.id, task.dateKey)] === true
         : task.completed;
       const matchesFilter =
         filter === "ALL" ||
@@ -191,7 +192,7 @@ export default function App() {
   const openCount = tasks.filter((task) => {
     const recurring = !!task.recurrence && task.recurrence !== "NONE";
     return recurring
-      ? completionStates[`${task.id}_${task.dateKey}`] !== true
+      ? completionStates[createTaskCompletionId(task.id, task.dateKey)] !== true
       : !task.completed;
   }).length;
   const completedCount = tasks.length - openCount;
@@ -241,7 +242,7 @@ export default function App() {
     setActionTaskId(task.id);
     setError("");
     try {
-      await setTaskCompleted(db, user.uid, task, completed);
+      await setTaskCompleted(db, user.uid, task, task.dateKey, completed);
     } catch (cause) {
       setError(getErrorMessage(cause));
     } finally {
@@ -367,7 +368,7 @@ export default function App() {
             {visibleTasks.map((task) => {
               const recurring = !!task.recurrence && task.recurrence !== "NONE";
               const completed = recurring
-                ? completionStates[`${task.id}_${task.dateKey}`] === true
+                ? completionStates[createTaskCompletionId(task.id, task.dateKey)] === true
                 : task.completed;
               return (
                 <article className={completed ? "task-card is-completed" : "task-card"} key={task.id}>
