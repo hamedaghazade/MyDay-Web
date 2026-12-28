@@ -18,9 +18,10 @@ type Props = {
   min?: string;
   required?: boolean;
   placeholder?: string;
+  workDaysMode?: "SAT_TO_THU" | "SAT_TO_WED";
 };
 
-export function JalaliDatePicker({ label, value, onChange, min, required, placeholder = "انتخاب تاریخ" }: Props) {
+export function JalaliDatePicker({ label, value, onChange, min, required, placeholder = "انتخاب تاریخ", workDaysMode = "SAT_TO_THU" }: Props) {
   const [open, setOpen] = useState(false);
   const [monthAnchor, setMonthAnchor] = useState(value || min || todayKey());
   const cells = useMemo(() => getJalaliMonthCells(monthAnchor), [monthAnchor]);
@@ -50,6 +51,7 @@ export function JalaliDatePicker({ label, value, onChange, min, required, placeh
         className={"jalali-picker-trigger" + (value ? " has-value" : "")}
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-required={required}
         onClick={() => setOpen((current) => !current)}
       >
         <CalendarDays size={17} />
@@ -70,7 +72,7 @@ export function JalaliDatePicker({ label, value, onChange, min, required, placeh
           <div className="jalali-picker-grid">
             {cells.map((cell) => {
               const holiday = getIranHoliday(cell.dateKey);
-              const weekend = isIranWeekend(cell.dateKey, "SAT_TO_THU");
+              const weekend = isIranWeekend(cell.dateKey, workDaysMode);
               const disabled = !!min && cell.dateKey < min;
               const selected = cell.dateKey === value;
               return (
