@@ -136,4 +136,5 @@ export const JalaliCalendar = memo(function JalaliCalendar({ selectedDate, today
       </div>
       <p className="calendar-data-note">تعطیلات قمری پس از تأیید تقویم رسمی هر سال اضافه می‌شوند.</p>
     </section>
-  );});
+  );
+});
