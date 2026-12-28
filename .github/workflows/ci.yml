@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - main
+      - ui/full-web-design-system
   workflow_dispatch:
 
 permissions:
