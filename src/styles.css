@@ -602,3 +602,59 @@ svg { flex: 0 0 auto; }
   .editor-advanced-content { padding: 0 13px 13px; }
   .task-editor .editor-actions { bottom: -15px; margin: 0 -15px; padding: 12px 15px 15px; }
 }
+
+
+/* Consistent Jalali date and time controls */
+.jalali-picker { position: relative; min-width: 0; }
+.jalali-picker-trigger {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px;
+  border: 1px solid var(--border); border-radius: 11px; background: var(--surface);
+  color: var(--muted); font: inherit; font-size: 11px; text-align: right; transition: .16s ease;
+}
+.jalali-picker-trigger:hover, .jalali-picker-trigger[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+.jalali-picker-trigger > svg:first-child { flex: 0 0 auto; color: var(--accent); }
+.jalali-picker-trigger > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jalali-picker-trigger.has-value { color: var(--text); font-weight: 700; }
+.jalali-picker-chevron { color: var(--muted-soft); }
+.jalali-picker-popover {
+  position: absolute; z-index: 30; inset-inline: 0; top: calc(100% + 8px); min-width: 280px; padding: 14px;
+  border: 1px solid var(--border); border-radius: 16px; background: var(--surface);
+  box-shadow: 0 18px 48px rgb(20 35 25 / 18%);
+}
+.jalali-picker-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.jalali-picker-header > div:first-child { display: grid; gap: 3px; }
+.jalali-picker-header small { color: var(--muted); font-size: 9px; }
+.jalali-picker-header strong { color: var(--text); font-size: 13px; }
+.jalali-picker-actions { display: flex; align-items: center; gap: 4px; }
+.jalali-picker-actions button { display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 7px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-soft); color: var(--muted); font: inherit; font-size: 9px; }
+.jalali-picker-actions button:hover { border-color: var(--accent); color: var(--accent); }
+.jalali-picker-weekdays, .jalali-picker-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.jalali-picker-weekdays { margin-bottom: 5px; color: var(--muted-soft); text-align: center; font-size: 9px; font-weight: 800; }
+.jalali-picker-weekdays span { padding: 5px 0; }
+.jalali-picker-weekdays .is-holiday { color: var(--danger); }
+.jalali-picker-day { position: relative; display: grid; place-items: center; min-width: 0; min-height: 35px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--text); font: inherit; font-size: 10px; font-variant-numeric: tabular-nums; }
+.jalali-picker-day:hover:not(:disabled) { background: var(--surface-muted); }
+.jalali-picker-day.outside { color: var(--muted-soft); opacity: .48; }
+.jalali-picker-day.weekend, .jalali-picker-day.holiday { background: color-mix(in srgb, var(--danger) 7%, var(--surface)); color: var(--danger); }
+.jalali-picker-day.selected { border-color: var(--accent); background: var(--accent); color: var(--accent-fg); font-weight: 800; opacity: 1; }
+.jalali-picker-day.today:not(.selected) { border-color: var(--accent); color: var(--accent); font-weight: 800; }
+.jalali-picker-day:disabled { cursor: not-allowed; opacity: .25; }
+.jalali-picker-day i { position: absolute; bottom: 3px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.jalali-picker-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--border); color: var(--muted); font-size: 8px; }
+.jalali-picker-footer button { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--danger); font: inherit; font-size: 9px; }
+.time-picker-control {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 11px;
+  border: 1px solid var(--border); border-radius: 11px; background: var(--surface); color: var(--accent); transition: .16s ease;
+}
+.time-picker-control:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+.time-picker-selects { display: flex; align-items: center; gap: 5px; flex: 1; }
+.time-picker-selects label { display: block; }
+.time-picker-selects select { min-width: 52px; min-height: 32px !important; padding: 0 7px !important; border: 0 !important; border-radius: 8px !important; background: var(--surface-soft) !important; color: var(--text); font: inherit; font-size: 13px !important; font-weight: 800; font-variant-numeric: tabular-nums; text-align: center; }
+.time-picker-selects b { color: var(--muted); font-size: 15px; }
+.time-clear { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 7px; background: var(--surface-muted); color: var(--muted); }
+.time-helper { display: block; min-height: 13px; margin-top: 5px; color: var(--muted-soft); font-size: 8px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
+@media (max-width: 640px) {
+  .jalali-picker-popover { min-width: 0; }
+  .jalali-picker-day { min-height: 38px; }
+}
