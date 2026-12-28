@@ -724,10 +724,19 @@ export default function App() {
                           onClick={() => selectFilter(key)}>{label}</button>
                       ))}
                     </div>
+                    <div className="advanced-filters">
+                      <label><span>دسته</span><select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value as TaskCategory | "ALL")}><option value="ALL">همه دسته‌ها</option>{Object.entries(CATEGORY_LABELS).map(([key,label]) => <option value={key} key={key}>{label}</option>)}</select></label>
+                      <label><span>اولویت</span><select value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value as TaskPriority | "ALL")}><option value="ALL">همه اولویت‌ها</option>{Object.entries(PRIORITY_LABELS).map(([key,label]) => <option value={key} key={key}>{label}</option>)}</select></label>
+                      <label><span>مرتب‌سازی</span><select value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)}><option value="DATE_ASC">موعد نزدیک‌تر</option><option value="DATE_DESC">موعد دورتر</option><option value="PRIORITY">اولویت بالاتر</option><option value="TITLE">عنوان</option></select></label>
+                    </div>
                     <label className="search-box">
                       <Search size={16} aria-hidden="true" />
                       <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="جست‌وجو در عنوان، یادداشت و برچسب…" />
                     </label>
+                    <div className="bulk-toolbar">
+                      <label className="bulk-select-all"><input type="checkbox" checked={visibleTasks.length > 0 && visibleTasks.every((task) => selectedTaskIds.includes(task.id))} onChange={(event) => setSelectedTaskIds(event.target.checked ? visibleTasks.map((task) => task.id) : [])} /><span>انتخاب همه نتایج</span></label>
+                      {selectedTaskIds.length > 0 && <><span className="bulk-count">{new Intl.NumberFormat("fa-IR").format(selectedTaskIds.length)} انتخاب</span><button type="button" className="secondary-button" onClick={() => void handleBulkComplete()} disabled={actionTaskId === "bulk"}>تکمیل انتخاب‌شده‌ها</button><button type="button" className="danger-button" onClick={() => void handleBulkDelete()} disabled={actionTaskId === "bulk"}>حذف انتخاب‌شده‌ها</button></>}
+                    </div>
                   </div>
                 </div>
 
@@ -752,7 +761,9 @@ export default function App() {
                           task={task}
                           completed={completed}
                           blockers={blockers}
-                          busy={actionTaskId === task.id}
+                          busy={actionTaskId === task.id || actionTaskId === "bulk"}
+                          selected={selectedTaskIds.includes(task.id)}
+                          onSelect={(selected) => setSelectedTaskIds((current) => selected ? [...new Set([...current, task.id])] : current.filter((id) => id !== task.id))}
                           onToggle={(next) => void handleToggleTask(task, task.occurrenceDateKey, next)}
                           onEdit={() => setEditorTask(task)}
                           onDelete={() => void handleDeleteTask(task)}
