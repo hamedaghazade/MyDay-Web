@@ -456,6 +456,7 @@ export default function App() {
 
   async function handleBulkDelete() {
     if (!user || !db || selectedVisibleTasks.length === 0) return;
+    if (!isOnline) { setError("برای حذف گروهی و پاک‌سازی سوابق تکمیل، اتصال اینترنت لازم است."); return; }
     if (!window.confirm(`حذف ${selectedVisibleTasks.length} کار انتخاب‌شده و سوابق تکمیل آن‌ها؟ این عملیات قابل بازگشت نیست.`)) return;
     setActionTaskId("bulk");
     setError("");
@@ -541,6 +542,7 @@ export default function App() {
 
   async function handleDeleteTask(task: TaskRecord) {
     if (!user || !db) return;
+    if (!isOnline) { setError("برای حذف کار و پاک‌سازی سوابق تکمیل، اتصال اینترنت لازم است."); return; }
     const confirmed = window.confirm(`کار «${task.title}» و سوابق تکمیل آن حذف شود؟ این عملیات قابل بازگشت نیست.`);
     if (!confirmed) return;
     setActionTaskId(task.id);
