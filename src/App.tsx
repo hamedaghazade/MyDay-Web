@@ -891,7 +891,7 @@ function TaskEditor({
             <div className="editor-advanced-content">
               <label className="field full-field"><span>یادداشت</span><textarea rows={3} maxLength={1000} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="جزئیات یا توضیحات تکمیلی…" /><small>{notes.length}/۱۰۰۰</small></label>
               <div className="form-grid">
-                <label className="field"><span>مدت تخمینی (دقیقه)</span><input type="number" min={5} max={720} step={5} value={duration} onChange={(event) => setDuration(event.target.value)} required /></label>
+                <label className="field"><span>مدت تخمینی (دقیقه)</span><input type="number" min={5} max={720} step={5} value={duration} onChange={(event) => setDuration(event.target.value)} /></label>
                 <label className="field"><span>مدت واقعی (دقیقه)</span><input type="number" min={1} max={1440} value={actual} onChange={(event) => setActual(event.target.value)} placeholder="پس از انجام" /></label>
                 <label className="field"><span>دسته‌بندی</span><select value={category} onChange={(event) => setCategory(event.target.value as TaskCategory)}>{Object.entries(CATEGORY_LABELS).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label>
                 <label className="field"><span>اولویت</span><select value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)}>{Object.entries(PRIORITY_LABELS).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label>
