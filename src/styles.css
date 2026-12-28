@@ -905,3 +905,7 @@ button, input, select, textarea { accent-color: var(--accent); }
   .sync-indicator { max-width: 138px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .notification-button { width: 32px; height: 32px; }
 }
+
+.install-app-button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-soft); color: var(--accent-strong); font: inherit; font-size: 9px; font-weight: 800; }
+.install-app-button:hover { border-color: var(--accent); background: var(--accent-tint); }
+@media (max-width: 480px) { .install-app-button { min-height: 31px; padding-inline: 7px; font-size: 8px; } .install-app-button svg { width: 13px; } }
