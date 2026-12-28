@@ -43,6 +43,18 @@ function isWithinOccurrenceLimit(rule,targetDateKey,workDaysMode) {
  const limit=rule.recurrenceMaxCount;
  if(limit==null||(rule.recurrenceMode??"FIXED")==="AFTER_COMPLETION")return true;
  const countRule={...rule,recurrenceMaxCount:undefined};
+ const diff=daysBetween(rule.dateKey,targetDateKey);
+ const interval=Math.max(1,Math.trunc(rule.recurrenceInterval??1));
+ if(["DAILY","INTERVAL_DAYS"].includes(rule.recurrence))return Math.floor(diff/interval)+1<=limit;
+ if(rule.recurrence==="WEEKLY")return Math.floor(diff/(7*interval))+1<=limit;
+ if(["MONTHLY_DAY","MONTHLY_LAST_WEEKDAY"].includes(rule.recurrence)) {
+  const start=jalaliParts(rule.dateKey),target=jalaliParts(targetDateKey);
+  return Math.floor(((target.year-start.year)*12+target.month-start.month)/interval)+1<=limit;
+ }
+ if(rule.recurrence==="YEARLY") {
+  const start=jalaliParts(rule.dateKey),target=jalaliParts(targetDateKey);
+  return Math.floor((target.year-start.year)/interval)+1<=limit;
+ }
  let count=0,cursor=rule.dateKey;
  while(cursor<=targetDateKey) {
   if(matchesRecurrence(countRule,cursor,workDaysMode)) {
