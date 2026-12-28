@@ -43,7 +43,7 @@ import { JalaliDatePicker } from "./components/JalaliDatePicker";
 import { TimePicker } from "./components/TimePicker";
 import { TaskCard } from "./components/TaskCard";
 import { createTaskCompletionId } from "./taskCompletionId.mjs";
-import { isTaskCompletedForOccurrence } from "./taskCompletionState.mjs";
+import { isIsoDateKey, isTaskCompletedForOccurrence } from "./taskCompletionState.mjs";
 import { matchesRecurrence } from "./recurrence.mjs";
 import { sanitizeBlockedBy, wouldCreateDependencyCycle } from "./dependencyGraph.mjs";
 import {
@@ -253,7 +253,7 @@ export default function App() {
         ]));
         completionHistoryRows = snapshot.docs.flatMap((item) => {
           const dateKey = item.data().dateKey;
-          return typeof dateKey === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(dateKey)
+          return isIsoDateKey(dateKey)
             ? [{ dateKey, completed: item.data().completed === true }]
             : [];
         });
