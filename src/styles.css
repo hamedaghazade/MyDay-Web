@@ -909,3 +909,57 @@ button, input, select, textarea { accent-color: var(--accent); }
 .install-app-button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-soft); color: var(--accent-strong); font: inherit; font-size: 9px; font-weight: 800; }
 .install-app-button:hover { border-color: var(--accent); background: var(--accent-tint); }
 @media (max-width: 480px) { .install-app-button { min-height: 31px; padding-inline: 7px; font-size: 8px; } .install-app-button svg { width: 13px; } }
+
+
+/* Visual refinement and lower-cost rendering */
+.app-frame { background-image: radial-gradient(ellipse at 92% 0%, color-mix(in srgb, var(--accent) 5%, transparent), transparent 34%); }
+.content-shell { width: min(1400px, calc(100% - 72px)); padding-top: 38px; }
+.dashboard-heading { align-items: center; margin-bottom: 27px; }
+.dashboard-heading h1 { line-height: 1.45; letter-spacing: -.55px; }
+.heading-date { min-height: 38px; border-radius: 12px; background: var(--surface-soft); }
+.stats-row { gap: 14px; margin-bottom: 22px; }
+.stat-card { min-height: 92px; padding: 16px; border-radius: 17px; box-shadow: 0 2px 8px color-mix(in srgb, var(--text) 4%, transparent); }
+.stat-card:hover { transform: translateY(-1px); box-shadow: 0 7px 18px color-mix(in srgb, var(--text) 7%, transparent); }
+.stat-icon { width: 42px; height: 42px; border-radius: 14px; }
+.stat-copy strong { font-size: 24px; line-height: 1.35; }
+.focus-panel, .task-workspace, .calendar-card, .agenda-panel, .insight-card { border-radius: 19px; box-shadow: 0 2px 10px color-mix(in srgb, var(--text) 4%, transparent); }
+.workspace-toolbar { gap: 18px; padding: 21px 22px 18px; }
+.task-list { gap: 0; }
+.task-card { gap: 15px; padding: 18px 22px; }
+.task-card:hover { background: color-mix(in srgb, var(--surface-soft) 72%, transparent); }
+.task-card.is-selected { background: var(--accent-tint); }
+.calendar-card { padding: 22px; }
+.calendar-day { min-height: 46px; border-radius: 12px; }
+.calendar-day.selected { box-shadow: 0 5px 13px color-mix(in srgb, var(--accent) 20%, transparent); }
+.sidebar { box-shadow: 1px 0 14px color-mix(in srgb, var(--text) 3%, transparent); }
+.nav-link { min-height: 46px; border-radius: 11px; }
+.nav-link.active { box-shadow: inset -3px 0 0 var(--accent); }
+.topbar { background: var(--surface); backdrop-filter: none; }
+.modal-backdrop { backdrop-filter: none; }
+:root[data-style="studio"] .sidebar,
+:root[data-style="studio"] .topbar,
+:root[data-style="studio"] .task-card,
+:root[data-style="studio"] .stat-card,
+:root[data-style="studio"] .calendar-card,
+:root[data-style="studio"] .agenda-panel,
+:root[data-style="studio"] .focus-panel,
+:root[data-style="studio"] .task-workspace { backdrop-filter: none; }
+.task-card { content-visibility: auto; contain-intrinsic-size: auto 116px; }
+@media (max-width: 900px) {
+  .content-shell { width: min(100% - 32px, 760px); padding-top: 24px; }
+  .stats-row { gap: 9px; }
+  .task-card { padding: 15px 16px; }
+}
+@media (max-width: 640px) {
+  .content-shell { width: calc(100% - 24px); padding-top: 19px; }
+  .dashboard-heading { align-items: flex-start; margin-bottom: 18px; }
+  .stats-row { gap: 7px; }
+  .stat-card { min-height: 72px; padding: 10px; border-radius: 13px; }
+  .stat-icon { width: 34px; height: 34px; border-radius: 11px; }
+  .stat-copy strong { font-size: 19px; }
+  .task-card { gap: 10px; padding: 14px 12px; }
+  .calendar-card { padding: 15px; }
+}
+@media (hover: none) {
+  .stat-card:hover, .primary-button:hover { transform: none; box-shadow: none; }
+}
