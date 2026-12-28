@@ -281,7 +281,7 @@ export default function App() {
     };
   }), [tasks, completionStates, today, workDaysMode]);
   const blockersByTaskId = useMemo(() => {
-    const byId = new Map(dependencyTasks.map((task) => [task.id, task]));
+    const byId = new Map(dependencyTasks.map((task) => [task.id, task] as const));
     const result = new Map<string, Pick<TaskRecord, "id" | "title">[]>();
     for (const task of tasks) result.set(task.id, (task.blockedBy ?? []).flatMap((id) => {
       const blocker = byId.get(id);
