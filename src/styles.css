@@ -658,3 +658,72 @@ svg { flex: 0 0 auto; }
   .jalali-picker-popover { min-width: 0; }
   .jalali-picker-day { min-height: 38px; }
 }
+
+
+/* Theme palettes: semantic tokens keep components consistent across colorways. */
+:root[data-palette="ocean"] {
+  --accent: #477f91; --accent-strong: #326879; --accent-fg: #fff;
+  --accent-tint: #e8f2f5; --sage-soft: #eff6f7;
+  --blue: #477f91; --blue-tint: #e8f2f5;
+}
+:root[data-theme="dark"][data-palette="ocean"] {
+  --accent: #86bdca; --accent-strong: #a2d0d9; --accent-fg: #102127;
+  --accent-tint: #203a42; --sage-soft: #1d3036;
+  --blue: #86bdca; --blue-tint: #203a42;
+}
+:root[data-palette="lavender"] {
+  --accent: #796b9b; --accent-strong: #655585; --accent-fg: #fff;
+  --accent-tint: #f0edf7; --sage-soft: #f6f3fa;
+  --blue: #8375a7; --blue-tint: #f0edf7;
+}
+:root[data-theme="dark"][data-palette="lavender"] {
+  --accent: #b6a7dc; --accent-strong: #c9bdec; --accent-fg: #211a31;
+  --accent-tint: #382f4b; --sage-soft: #2b2538;
+  --blue: #b6a7dc; --blue-tint: #382f4b;
+}
+:root[data-palette="sand"] {
+  --accent: #9a7650; --accent-strong: #805e3b; --accent-fg: #fff;
+  --accent-tint: #f5eee5; --sage-soft: #f8f4ed;
+  --blue: #a58a69; --blue-tint: #f5eee5;
+}
+:root[data-theme="dark"][data-palette="sand"] {
+  --accent: #d0ad82; --accent-strong: #dfc19d; --accent-fg: #2a2117;
+  --accent-tint: #403326; --sage-soft: #30291f;
+  --blue: #d0ad82; --blue-tint: #403326;
+}
+:root[data-palette="graphite"] {
+  --accent: #586875; --accent-strong: #43535f; --accent-fg: #fff;
+  --accent-tint: #e9eef1; --sage-soft: #f1f4f5;
+  --blue: #647d8e; --blue-tint: #e9eef1;
+}
+:root[data-theme="dark"][data-palette="graphite"] {
+  --accent: #a0b3c0; --accent-strong: #b7c6d0; --accent-fg: #172027;
+  --accent-tint: #2c3942; --sage-soft: #222d34;
+  --blue: #a0b3c0; --blue-tint: #2c3942;
+}
+.palette-picker { display: grid; flex: 1 1 100%; gap: 5px; padding: 8px 9px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-soft); color: var(--muted); font-size: 9px; }
+.palette-picker select { width: 100%; min-height: 30px; border: 0; border-radius: 7px; background: var(--surface-muted); color: var(--text); font: inherit; font-size: 10px; }
+.sidebar-footer-actions { flex-wrap: wrap; }
+.eisenhower-page { display: grid; gap: 16px; }
+.eisenhower-intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 18px 20px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.eisenhower-intro h2 { margin: 4px 0; color: var(--text); font-size: 16px; }
+.eisenhower-intro p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.8; }
+.eisenhower-total { flex: 0 0 auto; padding: 7px 10px; border-radius: 9px; background: var(--surface-muted); color: var(--muted); font-size: 10px; }
+.eisenhower-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.eisenhower-quadrant { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 17px; background: var(--surface); box-shadow: var(--shadow-sm); }
+.eisenhower-quadrant > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 17px; border-bottom: 1px solid var(--border); background: var(--surface-soft); }
+.eisenhower-quadrant > header h3 { margin: 0; color: var(--text); font-size: 12px; }
+.eisenhower-quadrant > header p { margin: 3px 0 0; color: var(--muted); font-size: 9px; }
+.eisenhower-quadrant > header strong { display: grid; place-items: center; min-width: 27px; height: 27px; padding: 0 6px; border-radius: 8px; background: var(--surface-muted); color: var(--text); font-size: 10px; }
+.eisenhower-quadrant.do { border-top: 3px solid var(--danger); }
+.eisenhower-quadrant.plan { border-top: 3px solid var(--accent); }
+.eisenhower-quadrant.delegate { border-top: 3px solid var(--amber); }
+.eisenhower-quadrant.drop { border-top: 3px solid var(--muted-soft); }
+.eisenhower-quadrant .task-list { padding: 8px; }
+.eisenhower-empty { padding: 28px 14px; color: var(--muted-soft); font-size: 10px; text-align: center; }
+@media (max-width: 700px) {
+  .mobile-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .eisenhower-grid { grid-template-columns: 1fr; gap: 10px; }
+  .eisenhower-intro { align-items: flex-start; flex-direction: column; }
+  .palette-picker { margin-bottom: 6px; }
+}
