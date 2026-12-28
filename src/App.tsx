@@ -430,6 +430,14 @@ export default function App() {
 
   const selectedVisibleTasks = visibleTasks.filter((task) => selectedTaskIds.includes(task.id));
 
+  useEffect(() => {
+    const visibleIds = new Set(visibleTasks.map((task) => task.id));
+    setSelectedTaskIds((current) => {
+      const next = current.filter((id) => visibleIds.has(id));
+      return next.length === current.length ? current : next;
+    });
+  }, [visibleTasks]);
+
   async function handleBulkComplete() {
     if (!user || !db || selectedVisibleTasks.length === 0) return;
     setActionTaskId("bulk");
@@ -793,7 +801,7 @@ export default function App() {
                     </label>
                     <div className="bulk-toolbar">
                       <label className="bulk-select-all"><input type="checkbox" checked={visibleTasks.length > 0 && visibleTasks.every((task) => selectedTaskIds.includes(task.id))} onChange={(event) => setSelectedTaskIds(event.target.checked ? visibleTasks.map((task) => task.id) : [])} /><span>انتخاب همه نتایج</span></label>
-                      {selectedTaskIds.length > 0 && <><span className="bulk-count">{new Intl.NumberFormat("fa-IR").format(selectedTaskIds.length)} انتخاب</span><button type="button" className="secondary-button" onClick={() => void handleBulkComplete()} disabled={actionTaskId === "bulk"}>تکمیل انتخاب‌شده‌ها</button><button type="button" className="danger-button" onClick={() => void handleBulkDelete()} disabled={actionTaskId === "bulk"}>حذف انتخاب‌شده‌ها</button></>}
+                      {selectedVisibleTasks.length > 0 && <><span className="bulk-count">{new Intl.NumberFormat("fa-IR").format(selectedVisibleTasks.length)} انتخاب</span><button type="button" className="secondary-button" onClick={() => void handleBulkComplete()} disabled={actionTaskId === "bulk"}>تکمیل انتخاب‌شده‌ها</button><button type="button" className="danger-button" onClick={() => void handleBulkDelete()} disabled={actionTaskId === "bulk"}>حذف انتخاب‌شده‌ها</button></>}
                     </div>
                   </div>
                 </div>
