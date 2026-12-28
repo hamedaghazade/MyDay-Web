@@ -42,7 +42,6 @@ function validWeekdays(rule) { return [...new Set((rule.recurrenceWeekDays??[]).
 function isWithinOccurrenceLimit(rule,targetDateKey,workDaysMode) {
  const limit=rule.recurrenceMaxCount;
  if(limit==null||(rule.recurrenceMode??"FIXED")==="AFTER_COMPLETION")return true;
- if((rule.recurrenceCompletedCount??0)>=limit)return false;
  const countRule={...rule,recurrenceMaxCount:undefined};
  const diff=daysBetween(rule.dateKey,targetDateKey);
  const interval=Math.max(1,Math.trunc(rule.recurrenceInterval??1));
