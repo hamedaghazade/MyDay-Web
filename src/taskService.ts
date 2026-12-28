@@ -4,6 +4,7 @@ import { buildRecurrenceDetailsFields } from "./recurrenceDetails.mjs";
 import {
   collection,
   deleteField,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -125,7 +126,7 @@ export async function saveTask(
   assertTaskDraft(draft);
   const taskRef = taskId
     ? doc(db, "users", uid, "tasks", taskId)
-    : doc(taskCollection(db, uid));
+    : doc(taskCollection(db));
   const detailsRef = doc(db, "users", uid, "taskDetails", taskRef.id);
   const subtasksRef = doc(db, "users", uid, "taskSubtasks", taskRef.id);
   const now = serverTimestamp();
@@ -146,65 +147,97 @@ export async function saveTask(
   if (draft.startMinute !== undefined) core.startMinute = draft.startMinute;
   if (draft.actualMinutes !== undefined) core.actualMinutes = draft.actualMinutes;
 
-  const batch = writeBatch(db);
+  const recurrence = draft.recurrence ?? "NONE";
+  const shouldWriteDetails = !!taskId || draft.tags.length > 0 || recurrence !== "NONE";
+  const recurrenceFields = buildRecurrenceDetailsFields(draft);
+  const detailsPatch: Record<string, unknown> = {
+    userId: uid,
+    updatedAt: now,
+    ...(taskId || draft.tags.length > 0 ? { tags: [...new Set(draft.tags.map((tag) => tag.trim()))] } : {}),
+    ...recurrenceFields,
+  };
+
+  // Clear stale optional fields when an existing task changes recurrence pattern.
+  // Firestore rules reject null for typed optional recurrence fields; delete absent keys instead.
+  if (taskId) {
+    for (const field of [
+      "recurrenceWeekDays",
+      "recurrenceMonthlyDay",
+      "recurrenceMonthlyLastWeekday",
+      "recurrenceEndDateKey",
+      "recurrenceMaxCount",
+    ]) {
+      if (!(field in recurrenceFields)) detailsPatch[field] = deleteField();
+    }
+    if (recurrence === "NONE") {
+      detailsPatch.recurrenceMode = deleteField();
+      detailsPatch.recurrenceInterval = deleteField();
+    }
+  }
+
+  const writeSubtasks = !!taskId || draft.subtasks.length > 0;
+  const subtasksPayload = {
+    userId: uid,
+    subtasks: draft.subtasks.map((item) => ({
+      id: item.id,
+      title: item.title.trim(),
+      done: item.done,
+    })),
+    updatedAt: now,
+  };
 
   if (taskId) {
-    // Update only fields owned by this editor; unknown Android fields remain untouched.
+    // Existing task and its detail documents are updated atomically.
+    const batch = writeBatch(db);
     const patch: Record<string, unknown> = { ...core };
     if (draft.startMinute === undefined) patch.startMinute = deleteField();
     if (draft.actualMinutes === undefined) patch.actualMinutes = deleteField();
     batch.update(taskRef, patch);
-  } else {
-    batch.set(taskRef, {
-      userId: uid,
-      ...core,
-      createdAt: now,
-    });
+    if (shouldWriteDetails) batch.set(detailsRef, detailsPatch, { merge: true });
+    if (writeSubtasks) batch.set(subtasksRef, subtasksPayload, { merge: true });
+    await batch.commit();
+    return taskRef.id;
   }
 
-  const recurrence = draft.recurrence ?? "NONE";
-  if (taskId || draft.tags.length > 0 || recurrence !== "NONE") {
-    const recurrenceFields = buildRecurrenceDetailsFields(draft);
-    const detailsPatch: Record<string, unknown> = {
-      userId: uid,
-      updatedAt: now,
-      ...(taskId || draft.tags.length > 0 ? { tags: [...new Set(draft.tags.map((tag) => tag.trim()))] } : {}),
-      ...recurrenceFields,
-    };
+  // Create the parent task first. Some deployed rule revisions require the
+  // parent document to exist (rather than only existAfter) when creating
+  // taskDetails/taskSubtasks. Auxiliary writes still use one atomic batch.
+  const parentBatch = writeBatch(db);
+  parentBatch.set(taskRef, {
+    userId: uid,
+    ...core,
+    createdAt: now,
+  });
+  await parentBatch.commit();
 
-    // On edits, clear stale optional values when the recurrence type changes.
-    // Firestore rules reject null for typed optional recurrence fields; delete absent keys instead.
-    if (taskId) {
-      for (const field of [
-        "recurrenceWeekDays",
-        "recurrenceMonthlyDay",
-        "recurrenceMonthlyLastWeekday",
-        "recurrenceEndDateKey",
-        "recurrenceMaxCount",
-      ]) {
-        if (!(field in recurrenceFields)) detailsPatch[field] = deleteField();
+  if (shouldWriteDetails || writeSubtasks) {
+    const auxiliaryBatch = writeBatch(db);
+    if (shouldWriteDetails) auxiliaryBatch.set(detailsRef, detailsPatch, { merge: true });
+    if (writeSubtasks) auxiliaryBatch.set(subtasksRef, subtasksPayload, { merge: true });
+    try {
+      await auxiliaryBatch.commit();
+    } catch (error) {
+      // Avoid leaving a partially-created task when its recurrence metadata is rejected.
+      try {
+        await deleteDoc(taskRef);
+      } catch (rollbackError) {
+        console.error("[MyDay] task creation rollback failed", {
+          taskPath: taskRef.path,
+          rollbackError,
+        });
       }
-      if (recurrence === "NONE") {
-        detailsPatch.recurrenceMode = deleteField();
-        detailsPatch.recurrenceInterval = deleteField();
-      }
+      console.error("[MyDay] task auxiliary write rejected", {
+        taskPath: taskRef.path,
+        detailsPath: shouldWriteDetails ? detailsRef.path : null,
+        subtasksPath: writeSubtasks ? subtasksRef.path : null,
+        recurrence,
+        recurrenceFields,
+        errorCode: (error as { code?: string })?.code,
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
     }
-    batch.set(detailsRef, detailsPatch, { merge: true });
   }
-
-  if (taskId || draft.subtasks.length > 0) {
-    batch.set(subtasksRef, {
-      userId: uid,
-      subtasks: draft.subtasks.map((item) => ({
-        id: item.id,
-        title: item.title.trim(),
-        done: item.done,
-      })),
-      updatedAt: now,
-    }, { merge: true });
-  }
-
-  await batch.commit();
   return taskRef.id;
 }
 
