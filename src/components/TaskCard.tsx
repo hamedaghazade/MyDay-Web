@@ -34,7 +34,8 @@ export function TaskCard({ task, completed, blockers, busy, onToggle, onEdit, on
   const recurring = !!task.recurrence && task.recurrence !== "NONE";
 
   return (
-    <article className={completed ? "task-card is-completed" : "task-card"}>
+    <article className={["task-card", completed ? "is-completed" : "", selected ? "is-selected" : ""].filter(Boolean).join(" ")}>
+      {onSelect && <label className="task-select-control" title="انتخاب کار"><input type="checkbox" checked={selected} onChange={(event) => onSelect(event.target.checked)} aria-label={`انتخاب ${task.title}`} /><span /></label>}
       <label className="completion-control" title={completed ? "بازگرداندن به حالت انجام‌نشده" : "علامت‌گذاری به‌عنوان انجام‌شده"}>
         <input
           type="checkbox"
