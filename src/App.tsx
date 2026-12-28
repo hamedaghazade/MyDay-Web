@@ -26,11 +26,13 @@ import {
   Moon,
   Plus,
   Search,
+  Repeat2,
+  Sparkles,
   Sun,
   Target,
   UserCircle,
 } from "lucide-react";
-import { formatJalaliDate } from "./jalaliCalendar.mjs";
+import { formatJalaliDate, jalaliParts } from "./jalaliCalendar.mjs";
 import { JalaliCalendar } from "./components/JalaliCalendar";
 import { TaskCard } from "./components/TaskCard";
 import { createTaskCompletionId } from "./taskCompletionId.mjs";
@@ -77,6 +79,11 @@ const STATUS_LABELS: Record<TaskStatus, string> = {
   INBOX: "صندوق ورودی",
   SOMEDAY: "شاید در آینده",
 };
+
+const WEEKDAY_OPTIONS: [number, string][] = [
+  [0, "شنبه"], [1, "یکشنبه"], [2, "دوشنبه"], [3, "سه‌شنبه"],
+  [4, "چهارشنبه"], [5, "پنجشنبه"], [6, "جمعه"],
+];
 
 
 function localDateKey(date = new Date()): string {
@@ -753,6 +760,14 @@ function TaskEditor({
   const [tags, setTags] = useState(task?.tags.join(", ") ?? "");
   const [subtasks, setSubtasks] = useState<Subtask[]>(task?.subtasks ?? []);
   const [blockedBy, setBlockedBy] = useState<string[]>(task?.blockedBy ?? []);
+  const [recurrence, setRecurrence] = useState(task?.recurrence ?? "NONE");
+  const [recurrenceMode, setRecurrenceMode] = useState(task?.recurrenceMode ?? "FIXED");
+  const [recurrenceInterval, setRecurrenceInterval] = useState(String(task?.recurrenceInterval ?? 1));
+  const [recurrenceWeekDays, setRecurrenceWeekDays] = useState<number[]>(task?.recurrenceWeekDays ?? []);
+  const [recurrenceEndDateKey, setRecurrenceEndDateKey] = useState(task?.recurrenceEndDateKey ?? "");
+  const [recurrenceMaxCount, setRecurrenceMaxCount] = useState(task?.recurrenceMaxCount ? String(task.recurrenceMaxCount) : "");
+  const [recurrenceMonthlyDay, setRecurrenceMonthlyDay] = useState(String(task?.recurrenceMonthlyDay ?? jalaliParts(task?.dateKey ?? localDateKey()).day));
+  const [recurrenceMonthlyLastWeekday, setRecurrenceMonthlyLastWeekday] = useState(String(task?.recurrenceMonthlyLastWeekday ?? 6));
   const [newSubtask, setNewSubtask] = useState("");
   const [formError, setFormError] = useState("");
 
@@ -762,6 +777,8 @@ function TaskEditor({
     const parsedDuration = Number(duration);
     const parsedActual = actual.trim() ? Number(actual) : undefined;
     const parsedTime = time ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) : undefined;
+    const parsedRecurrenceInterval = Number(recurrenceInterval);
+    const parsedRecurrenceMaxCount = recurrenceMaxCount.trim() ? Number(recurrenceMaxCount) : undefined;
     const cleanTags = [...new Set(tags.split(",").map((tag) => tag.trim().replace(/^#/, "")).filter(Boolean))];
     if (!title.trim()) { setFormError("عنوان کار را وارد کنید."); return; }
     if (!Number.isInteger(parsedDuration) || parsedDuration < 5 || parsedDuration > 720) {
@@ -769,6 +786,13 @@ function TaskEditor({
     }
     if (actual.trim() && (!Number.isInteger(parsedActual) || parsedActual! < 1 || parsedActual! > 1440)) {
       setFormError("زمان واقعی باید بین ۱ تا ۱۴۴۰ دقیقه باشد."); return;
+    }
+    if (recurrence !== "NONE") {
+      if (!Number.isInteger(parsedRecurrenceInterval) || parsedRecurrenceInterval < 1 || parsedRecurrenceInterval > 365) { setFormError("فاصله تکرار باید بین ۱ تا ۳۶۵ باشد."); return; }
+      if (recurrenceEndDateKey && recurrenceEndDateKey < dateKey) { setFormError("تاریخ پایان تکرار نمی‌تواند قبل از تاریخ شروع باشد."); return; }
+      if (parsedRecurrenceMaxCount !== undefined && (!Number.isInteger(parsedRecurrenceMaxCount) || parsedRecurrenceMaxCount < 1 || parsedRecurrenceMaxCount > 10000)) { setFormError("تعداد دفعات تکرار باید بین ۱ تا ۱۰۰۰۰ باشد."); return; }
+      if ((recurrence === "CUSTOM_DAYS" || recurrence === "INTERVAL_WEEKS") && recurrenceWeekDays.length === 0) { setFormError("حداقل یک روز هفته را برای تکرار انتخاب کنید."); return; }
+      if (recurrence === "MONTHLY_DAY" && (!Number.isInteger(Number(recurrenceMonthlyDay)) || Number(recurrenceMonthlyDay) < 1 || Number(recurrenceMonthlyDay) > 31)) { setFormError("روز ماه باید بین ۱ تا ۳۱ باشد."); return; }
     }
     if (cleanTags.length > 8) { setFormError("حداکثر ۸ برچسب مجاز است."); return; }
     if (subtasks.length > 15) { setFormError("حداکثر ۱۵ زیروظیفه مجاز است."); return; }
@@ -793,6 +817,16 @@ function TaskEditor({
       tags: cleanTags,
       subtasks,
       blockedBy: cleanBlockedBy,
+      recurrence,
+      ...(recurrence !== "NONE" ? {
+        recurrenceMode,
+        recurrenceInterval: parsedRecurrenceInterval,
+        recurrenceWeekDays,
+        recurrenceMonthlyDay: recurrence === "MONTHLY_DAY" ? Number(recurrenceMonthlyDay) : null,
+        recurrenceMonthlyLastWeekday: recurrence === "MONTHLY_LAST_WEEKDAY" ? Number(recurrenceMonthlyLastWeekday) : null,
+        recurrenceEndDateKey: recurrenceEndDateKey || null,
+        recurrenceMaxCount: parsedRecurrenceMaxCount ?? null,
+      } : {}),
     });
   }
 
@@ -819,17 +853,49 @@ function TaskEditor({
           <button className="icon-button" onClick={onClose} disabled={saving} aria-label="بستن">×</button>
         </header>
         <form onSubmit={(event) => void submit(event)}>
-          <label className="field full-field"><span>عنوان کار <b>*</b></span><input autoFocus maxLength={140} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="مثلاً آماده‌سازی گزارش هفتگی" required /></label>
-          <label className="field full-field"><span>یادداشت</span><textarea rows={3} maxLength={1000} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="جزئیات یا توضیحات تکمیلی…" /><small>{notes.length}/۱۰۰۰</small></label>
-          <div className="form-grid">
-            <label className="field"><span>تاریخ</span><input type="date" value={dateKey} onChange={(event) => setDateKey(event.target.value)} required /></label>
-            <label className="field"><span>زمان شروع (اختیاری)</span><input type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label>
-            <label className="field"><span>مدت تخمینی (دقیقه)</span><input type="number" min={5} max={720} step={5} value={duration} onChange={(event) => setDuration(event.target.value)} required /></label>
-            <label className="field"><span>مدت واقعی (دقیقه)</span><input type="number" min={1} max={1440} value={actual} onChange={(event) => setActual(event.target.value)} placeholder="پس از انجام" /></label>
-            <label className="field"><span>دسته‌بندی</span><select value={category} onChange={(event) => setCategory(event.target.value as TaskCategory)}>{Object.entries(CATEGORY_LABELS).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label>
-            <label className="field"><span>اولویت</span><select value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)}>{Object.entries(PRIORITY_LABELS).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label>
-            <label className="field full-field"><span>وضعیت</span><select value={status} onChange={(event) => setStatus(event.target.value as TaskStatus)}>{Object.entries(STATUS_LABELS).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label>
+          <div className="editor-primary-section">
+            <label className="field full-field title-field"><span>عنوان کار <b>*</b></span><input autoFocus maxLength={140} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="مثلاً آماده‌سازی گزارش هفتگی" required /></label>
+            <div className="editor-section editor-schedule-section">
+              <div className="editor-section-heading"><div><span className="eyebrow">زمان‌بندی</span><h3>چه زمانی انجام شود؟</h3></div><Clock3 size={18} /></div>
+              <div className="form-grid">
+                <label className="field"><span>تاریخ شروع</span><input type="date" value={dateKey} onChange={(event) => { setDateKey(event.target.value); setRecurrenceMonthlyDay(String(jalaliParts(event.target.value).day)); }} required /><small className="date-helper">{formatJalaliDate(dateKey, { weekday: "long", day: "numeric", month: "long" })}</small></label>
+                <label className="field"><span>زمان شروع (اختیاری)</span><input type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label>
+              </div>
+            </div>
+            <div className="editor-section recurrence-panel">
+              <div className="editor-section-heading"><div><span className="eyebrow">برنامه‌ریزی هوشمند</span><h3>تکرار این کار</h3></div><Repeat2 size={19} /></div>
+              <label className="field full-field"><span>الگوی تکرار</span><select value={recurrence} onChange={(event) => setRecurrence(event.target.value)}>
+                <option value="NONE">بدون تکرار</option><option value="DAILY">روزانه</option><option value="WEEKDAYS">روزهای کاری</option><option value="WEEKLY">هفتگی (روز شروع)</option><option value="CUSTOM_DAYS">روزهای انتخابی هفته</option><option value="INTERVAL_DAYS">هر چند روز یک‌بار</option><option value="INTERVAL_WEEKS">هر چند هفته یک‌بار</option><option value="MONTHLY_DAY">ماهانه، روز مشخص</option><option value="MONTHLY_LAST_WEEKDAY">ماهانه، آخرین روز هفته</option><option value="YEARLY">سالانه</option>
+              </select></label>
+              {recurrence !== "NONE" && <>
+                <div className="recurrence-options-grid">
+                  {!["WEEKDAYS", "CUSTOM_DAYS"].includes(recurrence) && <label className="field"><span>{["DAILY", "INTERVAL_DAYS"].includes(recurrence) ? "تکرار هر چند روز" : ["WEEKLY", "INTERVAL_WEEKS"].includes(recurrence) ? "تکرار هر چند هفته" : recurrence === "YEARLY" ? "تکرار هر چند سال" : "تکرار هر چند ماه"}</span><input type="number" min={1} max={365} value={recurrenceInterval} onChange={(event) => setRecurrenceInterval(event.target.value)} /></label>}
+                  {recurrence === "MONTHLY_DAY" && <label className="field"><span>روز ماه شمسی</span><input type="number" min={1} max={31} value={recurrenceMonthlyDay} onChange={(event) => setRecurrenceMonthlyDay(event.target.value)} /></label>}
+                  {recurrence === "MONTHLY_LAST_WEEKDAY" && <label className="field"><span>آخرین روز هفته</span><select value={recurrenceMonthlyLastWeekday} onChange={(event) => setRecurrenceMonthlyLastWeekday(event.target.value)}>{WEEKDAY_OPTIONS.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>}
+                </div>
+                {["CUSTOM_DAYS", "INTERVAL_WEEKS"].includes(recurrence) && <div className="weekday-picker"><span className="field-caption">روزهای هفته</span><div className="weekday-chips">{WEEKDAY_OPTIONS.map(([value, label]) => <button type="button" key={value} className={recurrenceWeekDays.includes(value) ? "weekday-chip active" : "weekday-chip"} aria-pressed={recurrenceWeekDays.includes(value)} onClick={() => setRecurrenceWeekDays((current) => current.includes(value) ? current.filter((day) => day !== value) : [...current, value].sort())}>{label}</button>)}</div></div>}
+                {recurrence === "WEEKDAYS" && <p className="recurrence-hint">روزهای کاری مطابق تنظیمات همگام‌شده از اندروید محاسبه می‌شوند.</p>}
+                {recurrence === "WEEKLY" && <p className="recurrence-hint">این کار در همان روز هفته‌ای تکرار می‌شود که برای تاریخ شروع انتخاب کرده‌اید.</p>}
+                <div className="recurrence-options-grid recurrence-limits">
+                  <label className="field"><span>پایان تکرار (اختیاری)</span><input type="date" min={dateKey} value={recurrenceEndDateKey} onChange={(event) => setRecurrenceEndDateKey(event.target.value)} /></label>
+                  <label className="field"><span>تعداد دفعات (اختیاری)</span><input type="number" min={1} max={10000} value={recurrenceMaxCount} onChange={(event) => setRecurrenceMaxCount(event.target.value)} placeholder="بدون محدودیت" /></label>
+                  <label className="field"><span>مبنای تکرار</span><select value={recurrenceMode} onChange={(event) => setRecurrenceMode(event.target.value)}><option value="FIXED">بر اساس تاریخ برنامه‌ریزی‌شده</option><option value="AFTER_COMPLETION">پس از انجام کار</option></select></label>
+                </div>
+                <p className="recurrence-hint">{recurrenceMode === "AFTER_COMPLETION" ? "پس از تکمیل هر نوبت، تاریخ نوبت بعدی محاسبه می‌شود؛ مشابه رفتار اندروید." : "نوبت‌ها بر اساس تقویم و تاریخ شروع محاسبه می‌شوند؛ تکمیل هر نوبت مستقل ثبت می‌شود."}</p>
+              </>}
+            </div>
           </div>
+          <details className="editor-advanced" open={!!task}>
+            <summary><span>جزئیات و تنظیمات بیشتر</span><small>یادداشت، مدت، برچسب‌ها، زیروظیفه‌ها و پیش‌نیازها</small></summary>
+            <div className="editor-advanced-content">
+              <label className="field full-field"><span>یادداشت</span><textarea rows={3} maxLength={1000} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="جزئیات یا توضیحات تکمیلی…" /><small>{notes.length}/۱۰۰۰</small></label>
+              <div className="form-grid">
+                <label className="field"><span>مدت تخمینی (دقیقه)</span><input type="number" min={5} max={720} step={5} value={duration} onChange={(event) => setDuration(event.target.value)} required /></label>
+                <label className="field"><span>مدت واقعی (دقیقه)</span><input type="number" min={1} max={1440} value={actual} onChange={(event) => setActual(event.target.value)} placeholder="پس از انجام" /></label>
+                <label className="field"><span>دسته‌بندی</span><select value={category} onChange={(event) => setCategory(event.target.value as TaskCategory)}>{Object.entries(CATEGORY_LABELS).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label>
+                <label className="field"><span>اولویت</span><select value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)}>{Object.entries(PRIORITY_LABELS).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label>
+                <label className="field full-field"><span>وضعیت</span><select value={status} onChange={(event) => setStatus(event.target.value as TaskStatus)}>{Object.entries(STATUS_LABELS).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label>
+              </div>
           <label className="toggle-field"><input type="checkbox" checked={topPriority} onChange={(event) => setTopPriority(event.target.checked)} /><span>نمایش در سه اولویت اصلی روز</span></label>
           <label className="field full-field"><span>برچسب‌ها</span><input value={tags} onChange={(event) => setTags(event.target.value)} placeholder="با ویرگول جدا کنید؛ مثال: گزارش، فوری" /><small>حداکثر ۸ برچسب؛ هرکدام تا ۲۴ نویسه</small></label>
 
@@ -862,6 +928,8 @@ function TaskEditor({
             ))}
             <div className="add-subtask-row"><input maxLength={100} value={newSubtask} onChange={(event) => setNewSubtask(event.target.value)} placeholder="عنوان زیروظیفه جدید…" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addSubtask(); } }} /><button type="button" onClick={addSubtask} disabled={subtasks.length >= 15}>افزودن</button></div>
           </div>
+            </div>
+          </details>
 
           {formError && <p className="inline-error" role="alert">{formError}</p>}
           <div className="editor-actions"><button type="button" className="secondary-button" onClick={onClose} disabled={saving}>انصراف</button><button type="submit" className="primary-button" disabled={saving}>{saving ? "در حال ذخیره…" : task ? "ذخیره تغییرات" : "ایجاد کار"}</button></div>
