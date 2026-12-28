@@ -539,6 +539,7 @@ export default function App() {
             </div>
           </div>
           <div className="topbar-actions">
+            <select className="topbar-palette-picker" value={palette} onChange={(event) => setPalette(event.target.value)} aria-label="انتخاب تم رنگی"><option value="sage">سبز</option><option value="ocean">اقیانوسی</option><option value="lavender">یاسی</option><option value="sand">شن‌زار</option><option value="graphite">ذغالی</option></select>
             <button type="button" className="icon-button theme-button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? "فعال‌سازی حالت روشن" : "فعال‌سازی حالت تاریک"}>
               {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
             </button>
