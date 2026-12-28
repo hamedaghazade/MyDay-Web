@@ -28,7 +28,7 @@ export function TimePicker({ label, value, onChange, optional = false }: Props) 
           <b>:</b>
           <label>
             <span className="sr-only">دقیقه</span>
-            <select aria-label="دقیقه" value={minute} onChange={(event) => onChange(`${hour || "09"}:${event.target.value}`)}>
+            <select aria-label="دقیقه" value={minute || "00"} onChange={(event) => onChange(`${hour || "09"}:${event.target.value}`)}>
               {minutes.map((item) => <option value={item} key={item}>{item}</option>)}
             </select>
           </label>
