@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { formatJalaliDate, jalaliParts } from "./jalaliCalendar.mjs";
 import { JalaliCalendar } from "./components/JalaliCalendar";
+import { CalendarViewControls } from "./components/CalendarViewControls";
 import { JalaliDatePicker } from "./components/JalaliDatePicker";
 import { TimePicker } from "./components/TimePicker";
 import { TaskCard } from "./components/TaskCard";
@@ -778,7 +779,10 @@ export default function App() {
 
           {section === "CALENDAR" && (
             <div className="calendar-layout">
-              <JalaliCalendar selectedDate={selectedDate} today={today} tasks={tasks} workDaysMode={workDaysMode} onSelectDate={setSelectedDate} />
+              <div className="calendar-main-column">
+                <CalendarViewControls mode={calendarView} selectedDate={selectedDate} today={today} workDaysMode={workDaysMode} onModeChange={setCalendarView} onSelectDate={setSelectedDate} />
+                {calendarView === "MONTH" && <JalaliCalendar selectedDate={selectedDate} today={today} tasks={tasks} workDaysMode={workDaysMode} onSelectDate={setSelectedDate} />}
+              </div>
               <section className="agenda-panel">
                 <div className="agenda-heading">
                   <div><span className="eyebrow">برنامه روز انتخاب‌شده</span><h2>{formatJalaliDate(selectedDate, { weekday: "long", day: "numeric", month: "long" })}</h2></div>
