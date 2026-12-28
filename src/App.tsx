@@ -790,7 +790,7 @@ function TaskEditor({
     if (recurrence !== "NONE") {
       if (!Number.isInteger(parsedRecurrenceInterval) || parsedRecurrenceInterval < 1 || parsedRecurrenceInterval > 365) { setFormError("فاصله تکرار باید بین ۱ تا ۳۶۵ باشد."); return; }
       if (recurrenceEndDateKey && recurrenceEndDateKey < dateKey) { setFormError("تاریخ پایان تکرار نمی‌تواند قبل از تاریخ شروع باشد."); return; }
-      if (parsedRecurrenceMaxCount !== undefined && (!Number.isInteger(parsedRecurrenceMaxCount) || parsedRecurrenceMaxCount < 1 || parsedRecurrenceMaxCount > 10000)) { setFormError("تعداد دفعات تکرار باید بین ۱ تا ۱۰۰۰۰ باشد."); return; }
+      if (parsedRecurrenceMaxCount !== undefined && (!Number.isInteger(parsedRecurrenceMaxCount) || parsedRecurrenceMaxCount < 1 || parsedRecurrenceMaxCount > 999)) { setFormError("تعداد دفعات تکرار باید بین ۱ تا ۹۹۹ باشد."); return; }
       if ((recurrence === "CUSTOM_DAYS" || recurrence === "INTERVAL_WEEKS") && recurrenceWeekDays.length === 0) { setFormError("حداقل یک روز هفته را برای تکرار انتخاب کنید."); return; }
       if (recurrence === "MONTHLY_DAY" && (!Number.isInteger(Number(recurrenceMonthlyDay)) || Number(recurrenceMonthlyDay) < 1 || Number(recurrenceMonthlyDay) > 31)) { setFormError("روز ماه باید بین ۱ تا ۳۱ باشد."); return; }
     }
@@ -879,7 +879,7 @@ function TaskEditor({
                 {recurrence === "WEEKLY" && <p className="recurrence-hint">این کار در همان روز هفته‌ای تکرار می‌شود که برای تاریخ شروع انتخاب کرده‌اید.</p>}
                 <div className="recurrence-options-grid recurrence-limits">
                   <label className="field"><span>پایان تکرار (اختیاری)</span><input type="date" min={dateKey} value={recurrenceEndDateKey} onChange={(event) => setRecurrenceEndDateKey(event.target.value)} /></label>
-                  <label className="field"><span>تعداد دفعات (اختیاری)</span><input type="number" min={1} max={10000} value={recurrenceMaxCount} onChange={(event) => setRecurrenceMaxCount(event.target.value)} placeholder="بدون محدودیت" /></label>
+                  <label className="field"><span>تعداد دفعات (اختیاری)</span><input type="number" min={1} max={999} value={recurrenceMaxCount} onChange={(event) => setRecurrenceMaxCount(event.target.value)} placeholder="بدون محدودیت" /></label>
                   <label className="field"><span>مبنای تکرار</span><select value={recurrenceMode} onChange={(event) => setRecurrenceMode(event.target.value)}><option value="FIXED">بر اساس تاریخ برنامه‌ریزی‌شده</option><option value="AFTER_COMPLETION">پس از انجام کار</option></select></label>
                 </div>
                 <p className="recurrence-hint">{recurrenceMode === "AFTER_COMPLETION" ? "پس از تکمیل هر نوبت، تاریخ نوبت بعدی محاسبه می‌شود؛ مشابه رفتار اندروید." : "نوبت‌ها بر اساس تقویم و تاریخ شروع محاسبه می‌شوند؛ تکمیل هر نوبت مستقل ثبت می‌شود."}</p>
