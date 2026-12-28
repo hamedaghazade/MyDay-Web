@@ -18,6 +18,7 @@ import {
   Bell,
   BellOff,
   CalendarDays,
+  Download,
   CheckCircle2,
   ChevronLeft,
   ClipboardList,
@@ -60,6 +61,11 @@ import {
 
 type TaskFilter = "ALL" | "TODAY" | "INBOX" | "SOMEDAY" | "COMPLETED";
 type AppSection = "TASKS" | "CALENDAR" | "INSIGHTS" | "EISENHOWER";
+
+type InstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+};
 
 const TASK_FILTERS: [TaskFilter, string][] = [
   ["ALL", "همه"],
@@ -136,6 +142,7 @@ export default function App() {
   const [calendarView, setCalendarView] = useState<"MONTH" | "WEEK" | "DAY">("MONTH");
   const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => typeof window !== "undefined" && window.localStorage.getItem("myday-notifications") === "on");
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
   const [editorTask, setEditorTask] = useState<TaskRecord | null | undefined>(undefined);
   const [actionTaskId, setActionTaskId] = useState("");
   const [section, setSection] = useState<AppSection>("TASKS");
@@ -475,6 +482,22 @@ export default function App() {
   }
 
   useEffect(() => {
+    const captureInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as InstallPromptEvent);
+    };
+    window.addEventListener("beforeinstallprompt", captureInstallPrompt);
+    return () => window.removeEventListener("beforeinstallprompt", captureInstallPrompt);
+  }, []);
+
+  async function handleInstallApp() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === "accepted" || choice.outcome === "dismissed") setInstallPrompt(null);
+  }
+
+  useEffect(() => {
     const updateOnline = () => setIsOnline(true);
     const updateOffline = () => setIsOnline(false);
     window.addEventListener("online", updateOnline);
@@ -676,6 +699,7 @@ export default function App() {
             </div>
           </div>
           <div className="topbar-actions">
+            {installPrompt && <button type="button" className="install-app-button" onClick={() => void handleInstallApp()}><Download size={15}/><span>نصب برنامه</span></button>}
             <button type="button" className={"icon-button notification-button " + (notificationsEnabled ? "is-enabled" : "")} onClick={() => void handleNotificationToggle()} aria-label={notificationsEnabled ? "خاموش کردن یادآورها" : "فعال‌سازی یادآورها"} aria-pressed={notificationsEnabled} title={notificationsEnabled ? "یادآورها روشن هستند" : "فعال‌سازی یادآورها"}>{notificationsEnabled ? <Bell size={18} /> : <BellOff size={18} />}</button>
             <select className="topbar-palette-picker" value={designTheme} onChange={(event) => setDesignTheme(event.target.value)} aria-label="انتخاب قالب ظاهری"><option value="sage">مینیمال</option><option value="editorial">مجله‌ای</option><option value="studio">شیشه‌ای</option><option value="compact">فشرده</option><option value="soft">نرم</option></select>
             <button type="button" className="icon-button theme-button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? "فعال‌سازی حالت روشن" : "فعال‌سازی حالت تاریک"}>
