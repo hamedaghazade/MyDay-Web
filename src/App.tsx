@@ -770,6 +770,8 @@ function TaskEditor({
   const [recurrenceMonthlyLastWeekday, setRecurrenceMonthlyLastWeekday] = useState(String(task?.recurrenceMonthlyLastWeekday ?? 6));
   const [newSubtask, setNewSubtask] = useState("");
   const [formError, setFormError] = useState("");
+  const [advancedOpen, setAdvancedOpen] = useState(!!task);
+  const dependencyCandidates = useMemo(() => tasks.filter((item) => item.id !== task?.id), [tasks, task?.id]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -886,8 +888,9 @@ function TaskEditor({
               </>}
             </div>
           </div>
-          <details className="editor-advanced" open={!!task}>
-            <summary><span>جزئیات و تنظیمات بیشتر</span><small>یادداشت، مدت، برچسب‌ها، زیروظیفه‌ها و پیش‌نیازها</small></summary>
+          <details className="editor-advanced" open={advancedOpen}>
+            <summary onClick={(event) => { event.preventDefault(); setAdvancedOpen((current) => !current); }} aria-expanded={advancedOpen}><span>جزئیات و تنظیمات بیشتر</span><small>یادداشت، مدت، برچسب‌ها، زیروظیفه‌ها و پیش‌نیازها</small></summary>
+            {advancedOpen && (
             <div className="editor-advanced-content">
               <label className="field full-field"><span>یادداشت</span><textarea rows={3} maxLength={1000} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="جزئیات یا توضیحات تکمیلی…" /><small>{notes.length}/۱۰۰۰</small></label>
               <div className="form-grid">
@@ -904,7 +907,7 @@ function TaskEditor({
             <div className="subtask-editor-heading"><strong>پیش‌نیازهای این کار</strong><span>{blockedBy.length}/۱۰</span></div>
             {!task ? <small>برای افزودن پیش‌نیاز، ابتدا کار را ایجاد و سپس ویرایش کنید.</small> : (
               <div className="dependency-options">
-                {tasks.filter((item) => item.id !== task.id).map((item) => (
+                {dependencyCandidates.map((item) => (
                   <label className="dependency-option" key={item.id}>
                     <input type="checkbox" checked={blockedBy.includes(item.id)} disabled={!blockedBy.includes(item.id) && blockedBy.length >= 10}
                       onChange={(event) => setBlockedBy((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} />
@@ -930,6 +933,7 @@ function TaskEditor({
             <div className="add-subtask-row"><input maxLength={100} value={newSubtask} onChange={(event) => setNewSubtask(event.target.value)} placeholder="عنوان زیروظیفه جدید…" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addSubtask(); } }} /><button type="button" onClick={addSubtask} disabled={subtasks.length >= 15}>افزودن</button></div>
           </div>
             </div>
+            )}
           </details>
 
           {formError && <p className="inline-error" role="alert">{formError}</p>}
