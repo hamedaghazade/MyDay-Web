@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   formatJalaliDate,
@@ -10,6 +10,7 @@ import { matchesRecurrence } from "../recurrence.mjs";
 import type { TaskRecord } from "../taskService";
 
 const WEEKDAYS = ["ش", "ی", "د", "س", "چ", "پ", "ج"];
+const PERSIAN_NUMBER_FORMATTER = new Intl.NumberFormat("fa-IR");
 
 type Props = {
   selectedDate: string;
@@ -19,7 +20,7 @@ type Props = {
   onSelectDate: (dateKey: string) => void;
 };
 
-export function JalaliCalendar({ selectedDate, today, tasks, workDaysMode, onSelectDate }: Props) {
+export const JalaliCalendar = memo(function JalaliCalendar({ selectedDate, today, tasks, workDaysMode, onSelectDate }: Props) {
   const [monthAnchor, setMonthAnchor] = useState(selectedDate);
 
   useEffect(() => {
@@ -27,10 +28,22 @@ export function JalaliCalendar({ selectedDate, today, tasks, workDaysMode, onSel
   }, [selectedDate]);
 
   const cells = useMemo(() => getJalaliMonthCells(monthAnchor), [monthAnchor]);
-  const taskDates = useMemo(() => new Set(cells.filter((cell) => tasks.some((task) => {
-    const recurring = !!task.recurrence && task.recurrence !== "NONE";
-    return recurring ? matchesRecurrence(task, cell.dateKey, workDaysMode) : task.dateKey === cell.dateKey;
-  })).map((cell) => cell.dateKey)), [cells, tasks, workDaysMode]);
+  const taskDates = useMemo(() => {
+    const dates = new Set<string>();
+    for (const cell of cells) {
+      for (const task of tasks) {
+        const recurring = !!task.recurrence && task.recurrence !== "NONE";
+        if (recurring ? matchesRecurrence(task, cell.dateKey, workDaysMode) : task.dateKey === cell.dateKey) {
+          dates.add(cell.dateKey);
+          break;
+        }
+      }
+    }
+    return dates;
+  }, [cells, tasks, workDaysMode]);
+  const dayLabels = useMemo(() => new Map(
+    cells.map((cell) => [cell.dateKey, formatJalaliDate(cell.dateKey, { weekday: "long", day: "numeric", month: "long" })])
+  ), [cells]);
 
   const monthTitle = formatJalaliDate(monthAnchor, { month: "long", year: "numeric" });
   const selectedHoliday = getIranHoliday(selectedDate);
@@ -74,7 +87,7 @@ export function JalaliCalendar({ selectedDate, today, tasks, workDaysMode, onSel
           const hasTasks = taskDates.has(cell.dateKey);
           const holiday = getIranHoliday(cell.dateKey);
           const weekend = isIranWeekend(cell.dateKey, workDaysMode);
-          const label = formatJalaliDate(cell.dateKey, { weekday: "long", day: "numeric", month: "long" });
+          const label = dayLabels.get(cell.dateKey) ?? "";
           const accessibleLabel = [label, holiday, weekend && !holiday ? "تعطیل هفتگی" : ""].filter(Boolean).join("، ");
           return (
             <button
@@ -93,7 +106,7 @@ export function JalaliCalendar({ selectedDate, today, tasks, workDaysMode, onSel
               aria-pressed={selected}
               onClick={() => onSelectDate(cell.dateKey)}
             >
-              <span className="calendar-day-number">{new Intl.NumberFormat("fa-IR").format(cell.day)}</span>
+              <span className="calendar-day-number">{PERSIAN_NUMBER_FORMATTER.format(cell.day)}</span>
               {holiday
                 ? <small className="calendar-day-event">{holiday}</small>
                 : weekend
@@ -123,5 +136,4 @@ export function JalaliCalendar({ selectedDate, today, tasks, workDaysMode, onSel
       </div>
       <p className="calendar-data-note">تعطیلات قمری پس از تأیید تقویم رسمی هر سال اضافه می‌شوند.</p>
     </section>
-  );
-}
+  );});
