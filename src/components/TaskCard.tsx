@@ -25,9 +25,11 @@ type Props = {
   onToggle: (completed: boolean) => void;
   onEdit: () => void;
   onDelete: () => void;
+  selected?: boolean;
+  onSelect?: (selected: boolean) => void;
 };
 
-export function TaskCard({ task, completed, blockers, busy, onToggle, onEdit, onDelete }: Props) {
+export function TaskCard({ task, completed, blockers, busy, onToggle, onEdit, onDelete, selected = false, onSelect }: Props) {
   const completedSubtasks = task.subtasks.filter((item) => item.done).length;
   const recurring = !!task.recurrence && task.recurrence !== "NONE";
 
