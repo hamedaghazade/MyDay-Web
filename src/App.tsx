@@ -23,6 +23,7 @@ import {
   Flag,
   Inbox,
   LogOut,
+  LayoutGrid,
   Moon,
   Plus,
   Search,
@@ -55,7 +56,7 @@ import {
 } from "./taskService";
 
 type TaskFilter = "ALL" | "TODAY" | "INBOX" | "SOMEDAY" | "COMPLETED";
-type AppSection = "TASKS" | "CALENDAR" | "INSIGHTS";
+type AppSection = "TASKS" | "CALENDAR" | "INSIGHTS" | "EISENHOWER";
 
 const TASK_FILTERS: [TaskFilter, string][] = [
   ["ALL", "همه"],
@@ -125,11 +126,17 @@ export default function App() {
     if (typeof window === "undefined") return "light";
     return window.localStorage.getItem("myday-theme") === "dark" ? "dark" : "light";
   });
+  const [palette, setPalette] = useState(() => {
+    if (typeof window === "undefined") return "sage";
+    return window.localStorage.getItem("myday-palette") || "sage";
+  });
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.palette = palette;
     window.localStorage.setItem("myday-theme", theme);
-  }, [theme]);
+    window.localStorage.setItem("myday-palette", palette);
+  }, [theme, palette]);
 
   useEffect(() => {
     if (!auth) {
@@ -276,6 +283,14 @@ export default function App() {
     const due = recurring ? matchesRecurrence(task, selectedDate, workDaysMode) : task.dateKey === selectedDate;
     return due ? [{ ...task, occurrenceDateKey: selectedDate, dueToday: selectedDate === today }] : [];
   }), [tasks, selectedDate, today, workDaysMode]);
+
+  const eisenhowerTasks = useMemo(() => tasks.flatMap((task) => {
+    const recurring = !!task.recurrence && task.recurrence !== "NONE";
+    const dueToday = recurring ? matchesRecurrence(task, today, workDaysMode) : task.dateKey <= today;
+    const occurrenceDateKey = recurring ? today : task.dateKey;
+    const completed = isTaskCompletedForOccurrence(task, completionStates, occurrenceDateKey);
+    return completed ? [] : [{ ...task, occurrenceDateKey, dueToday, urgent: dueToday }];
+  }), [tasks, today, workDaysMode, completionStates]);
 
   const overdueCount = tasks.filter((task) => {
     if (task.recurrence && task.recurrence !== "NONE") return false;
@@ -425,6 +440,8 @@ export default function App() {
     ? "تقویم برنامه‌ریزی"
     : section === "INSIGHTS"
       ? "گزارش عملکرد"
+      : section === "EISENHOWER"
+        ? "ماتریس آیزنهاور"
       : filter === "TODAY"
         ? "برنامه امروز"
         : filter === "INBOX"
@@ -439,6 +456,8 @@ export default function App() {
     ? "برنامه و موعدهای خود را در تقویم شمسی مرور کنید."
     : section === "INSIGHTS"
       ? "نمایی خلاصه از وضعیت کارها و توزیع اولویت‌ها."
+      : section === "EISENHOWER"
+        ? "کارها را بر اساس اهمیت و فوریت دسته‌بندی کنید."
       : filter === "TODAY"
         ? formatJalaliDate(today, { weekday: "long", day: "numeric", month: "long", year: "numeric" })
         : "کارها را ثبت کنید، اولویت بدهید و روند انجام آن‌ها را دنبال کنید.";
@@ -459,6 +478,9 @@ export default function App() {
             </button>
             <button type="button" className={"nav-link" + (section === "CALENDAR" ? " active" : "")} onClick={() => selectSection("CALENDAR")}>
               <CalendarDays size={18} /><span>تقویم</span>
+            </button>
+            <button type="button" className={"nav-link" + (section === "EISENHOWER" ? " active" : "")} onClick={() => selectSection("EISENHOWER")}>
+              <LayoutGrid size={18} /><span>ماتریس آیزنهاور</span>
             </button>
             <button type="button" className={"nav-link" + (section === "TASKS" && filter === "ALL" ? " active" : "")} onClick={() => selectFilter("ALL")}>
               <ClipboardList size={18} /><span>همه کارها</span><em>{new Intl.NumberFormat("fa-IR").format(tasks.length)}</em>
@@ -495,6 +517,7 @@ export default function App() {
             <span className="profile-copy"><strong>{user.displayName || "کاربر MyDay"}</strong><small>{user.email}</small></span>
           </div>
           <div className="sidebar-footer-actions">
+            <label className="palette-picker"><span>رنگ‌بندی</span><select value={palette} onChange={(event) => setPalette(event.target.value)} aria-label="انتخاب تم رنگی"><option value="sage">سبز مریم‌گلی</option><option value="ocean">اقیانوسی</option><option value="lavender">اسطوخودوسی</option><option value="sand">شن‌زار</option><option value="graphite">ذغالی</option></select></label>
             <button type="button" className="footer-action" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
               {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
               <span>{theme === "dark" ? "حالت روشن" : "حالت تاریک"}</span>
@@ -667,6 +690,25 @@ export default function App() {
             </div>
           )}
 
+          {section === "EISENHOWER" && (
+            <section className="eisenhower-page" aria-label="ماتریس آیزنهاور">
+              <div className="eisenhower-intro"><div><span className="eyebrow">مدیریت اولویت‌ها</span><h2>اول مهم‌ها، بعد فوری‌ها</h2><p>فوریت بر اساس موعد امروز یا گذشته و اهمیت بر اساس اولویت ثبت‌شده محاسبه می‌شود.</p></div><span className="eisenhower-total">{new Intl.NumberFormat("fa-IR").format(eisenhowerTasks.length)} کار باز</span></div>
+              <div className="eisenhower-grid">
+                {([
+                  { id: "do", title: "انجام دهید", subtitle: "مهم و فوری", tasks: eisenhowerTasks.filter((task) => task.priority === "HIGH" && task.urgent), tone: "do" },
+                  { id: "plan", title: "برنامه‌ریزی کنید", subtitle: "مهم، غیرفوری", tasks: eisenhowerTasks.filter((task) => task.priority === "HIGH" && !task.urgent), tone: "plan" },
+                  { id: "delegate", title: "واگذار کنید", subtitle: "کم‌اهمیت، فوری", tasks: eisenhowerTasks.filter((task) => task.priority !== "HIGH" && task.urgent), tone: "delegate" },
+                  { id: "drop", title: "حذف یا محدود کنید", subtitle: "کم‌اهمیت و غیرفوری", tasks: eisenhowerTasks.filter((task) => task.priority !== "HIGH" && !task.urgent), tone: "drop" },
+                ] as const).map((quadrant) => (
+                  <section className={"eisenhower-quadrant " + quadrant.tone} key={quadrant.id}>
+                    <header><div><h3>{quadrant.title}</h3><p>{quadrant.subtitle}</p></div><strong>{new Intl.NumberFormat("fa-IR").format(quadrant.tasks.length)}</strong></header>
+                    {quadrant.tasks.length ? <div className="task-list">{quadrant.tasks.map((task) => <TaskCard key={task.id} task={task} completed={false} blockers={unresolvedBlockers(task, dependencyTasks)} busy={actionTaskId === task.id} onToggle={(next) => void handleToggleTask(task, task.occurrenceDateKey, next)} onEdit={() => setEditorTask(task)} onDelete={() => void handleDeleteTask(task)} />)}</div> : <div className="eisenhower-empty">فعلاً کاری در این بخش نیست.</div>}
+                  </section>
+                ))}
+              </div>
+            </section>
+          )}
+
           {section === "INSIGHTS" && (
             <div className="insights-page">
               <section className="insight-hero">
@@ -718,6 +760,7 @@ export default function App() {
           <button type="button" className={section === "TASKS" && filter === "TODAY" ? "mobile-nav-item active" : "mobile-nav-item"} onClick={() => { selectFilter("TODAY"); setSelectedDate(today); }}><CalendarDays size={18} /><span>امروز</span></button>
           <button type="button" className={section === "CALENDAR" ? "mobile-nav-item active" : "mobile-nav-item"} onClick={() => selectSection("CALENDAR")}><CalendarDays size={18} /><span>تقویم</span></button>
           <button type="button" className={section === "TASKS" && filter === "ALL" ? "mobile-nav-item active" : "mobile-nav-item"} onClick={() => selectFilter("ALL")}><ClipboardList size={18} /><span>همه</span></button>
+          <button type="button" className={section === "EISENHOWER" ? "mobile-nav-item active" : "mobile-nav-item"} onClick={() => selectSection("EISENHOWER")}><LayoutGrid size={18} /><span>ماتریس</span></button>
           <button type="button" className={section === "TASKS" && filter === "INBOX" ? "mobile-nav-item active" : "mobile-nav-item"} onClick={() => selectFilter("INBOX")}><Inbox size={18} /><span>ورودی</span></button>
         </nav>
       </div>
