@@ -1,5 +1,6 @@
 import { createTaskCompletionId } from "./taskCompletionId.mjs";
 import { nextDateAfterCompletion } from "./recurrence.mjs";
+import { buildRecurrenceDetailsFields } from "./recurrenceDetails.mjs";
 import {
   collection,
   deleteField,
@@ -105,7 +106,7 @@ function assertTaskDraft(draft: TaskDraft): void {
     if ((draft.recurrenceWeekDays ?? []).some((day) => !Number.isInteger(day) || day < 0 || day > 6)) throw new Error("روزهای هفته برای تکرار معتبر نیستند.");
     if (["CUSTOM_DAYS", "INTERVAL_WEEKS"].includes(recurrence) && !(draft.recurrenceWeekDays?.length)) throw new Error("حداقل یک روز هفته را برای تکرار انتخاب کنید.");
     if (draft.recurrenceEndDateKey && (!/^\d{4}-\d{2}-\d{2}$/.test(draft.recurrenceEndDateKey) || draft.recurrenceEndDateKey < draft.dateKey)) throw new Error("تاریخ پایان تکرار نمی‌تواند قبل از تاریخ شروع باشد.");
-    if (draft.recurrenceMaxCount != null && (!Number.isInteger(draft.recurrenceMaxCount) || draft.recurrenceMaxCount < 1 || draft.recurrenceMaxCount > 10000)) throw new Error("تعداد دفعات تکرار باید بین ۱ تا ۱۰۰۰۰ باشد.");
+    if (draft.recurrenceMaxCount != null && (!Number.isInteger(draft.recurrenceMaxCount) || draft.recurrenceMaxCount < 1 || draft.recurrenceMaxCount > 999)) throw new Error("تعداد دفعات تکرار باید بین ۱ تا ۹۹۹ باشد.");
     if (recurrence === "MONTHLY_DAY" && (!Number.isInteger(draft.recurrenceMonthlyDay) || (draft.recurrenceMonthlyDay ?? 0) < 1 || (draft.recurrenceMonthlyDay ?? 0) > 31)) throw new Error("روز ماه برای تکرار معتبر نیست.");
     if (recurrence === "MONTHLY_LAST_WEEKDAY" && (!Number.isInteger(draft.recurrenceMonthlyLastWeekday) || (draft.recurrenceMonthlyLastWeekday ?? -1) < 0 || (draft.recurrenceMonthlyLastWeekday ?? 7) > 6)) throw new Error("روز هفته برای تکرار ماهانه معتبر نیست.");
   }
@@ -163,29 +164,31 @@ export async function saveTask(
 
   const recurrence = draft.recurrence ?? "NONE";
   if (taskId || draft.tags.length > 0 || recurrence !== "NONE") {
+    const recurrenceFields = buildRecurrenceDetailsFields(draft);
     const detailsPatch: Record<string, unknown> = {
       userId: uid,
       updatedAt: now,
       ...(taskId || draft.tags.length > 0 ? { tags: [...new Set(draft.tags.map((tag) => tag.trim()))] } : {}),
-      recurrence,
-      ...(recurrence !== "NONE" ? {
-        recurrenceMode: draft.recurrenceMode ?? "FIXED",
-        recurrenceInterval: draft.recurrenceInterval ?? 1,
-        recurrenceWeekDays: [...new Set(draft.recurrenceWeekDays ?? [])],
-        recurrenceMonthlyDay: draft.recurrenceMonthlyDay ?? null,
-        recurrenceMonthlyLastWeekday: draft.recurrenceMonthlyLastWeekday ?? null,
-        recurrenceEndDateKey: draft.recurrenceEndDateKey ?? null,
-        recurrenceMaxCount: draft.recurrenceMaxCount ?? null,
-      } : {
-        recurrenceMode: deleteField(),
-        recurrenceInterval: deleteField(),
-        recurrenceWeekDays: deleteField(),
-        recurrenceMonthlyDay: deleteField(),
-        recurrenceMonthlyLastWeekday: deleteField(),
-        recurrenceEndDateKey: deleteField(),
-        recurrenceMaxCount: deleteField(),
-      }),
+      ...recurrenceFields,
     };
+
+    // On edits, clear stale optional values when the recurrence type changes.
+    // Firestore rules reject null for typed optional recurrence fields; delete absent keys instead.
+    if (taskId) {
+      for (const field of [
+        "recurrenceWeekDays",
+        "recurrenceMonthlyDay",
+        "recurrenceMonthlyLastWeekday",
+        "recurrenceEndDateKey",
+        "recurrenceMaxCount",
+      ]) {
+        if (!(field in recurrenceFields)) detailsPatch[field] = deleteField();
+      }
+      if (recurrence === "NONE") {
+        detailsPatch.recurrenceMode = deleteField();
+        detailsPatch.recurrenceInterval = deleteField();
+      }
+    }
     batch.set(detailsRef, detailsPatch, { merge: true });
   }
 
