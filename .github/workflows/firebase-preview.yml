@@ -11,6 +11,7 @@ on:
       - web/recurrence-dependencies-responsive
       - web/fix-workdays-preference-parity
       - web/report-npm-audit-findings
+      - ui/full-web-design-system
     types:
       - opened
       - synchronize
