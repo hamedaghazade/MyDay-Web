@@ -118,6 +118,13 @@ export default function App() {
   const [dataError, setDataError] = useState("");
   const [filter, setFilter] = useState<TaskFilter>("ALL");
   const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<TaskCategory | "ALL">("ALL");
+  const [priorityFilter, setPriorityFilter] = useState<TaskPriority | "ALL">("ALL");
+  const [sortBy, setSortBy] = useState<"DATE_ASC" | "DATE_DESC" | "PRIORITY" | "TITLE">("DATE_ASC");
+  const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
+  const [calendarView, setCalendarView] = useState<"MONTH" | "WEEK" | "DAY">("MONTH");
+  const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(() => typeof window !== "undefined" && window.localStorage.getItem("myday-notifications") === "on");
   const [editorTask, setEditorTask] = useState<TaskRecord | null | undefined>(undefined);
   const [actionTaskId, setActionTaskId] = useState("");
   const [section, setSection] = useState<AppSection>("TASKS");
@@ -246,7 +253,7 @@ export default function App() {
 
   const visibleTasks = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase("fa");
-    return tasks.flatMap((task) => {
+    const result = tasks.flatMap((task) => {
       const recurring = !!task.recurrence && task.recurrence !== "NONE";
       const dueToday = recurring ? matchesRecurrence(task, today, workDaysMode) : task.dateKey === today;
       const occurrenceDateKey = dueToday ? today : task.dateKey;
@@ -261,9 +268,19 @@ export default function App() {
         task.title.toLocaleLowerCase("fa").includes(normalizedSearch) ||
         task.notes.toLocaleLowerCase("fa").includes(normalizedSearch) ||
         task.tags.some((tag) => tag.toLocaleLowerCase("fa").includes(normalizedSearch));
-      return matchesFilter && matchesSearch ? [{ ...task, occurrenceDateKey, dueToday }] : [];
+      const matchesCategory = categoryFilter === "ALL" || task.category === categoryFilter;
+      const matchesPriority = priorityFilter === "ALL" || task.priority === priorityFilter;
+      return matchesFilter && matchesSearch && matchesCategory && matchesPriority ? [{ ...task, occurrenceDateKey, dueToday }] : [];
     });
-  }, [tasks, completionStates, filter, search, today, workDaysMode]);
+    const priorityRank = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+    result.sort((a, b) => {
+      if (sortBy === "DATE_DESC") return b.dateKey.localeCompare(a.dateKey) || (b.startMinute ?? -1) - (a.startMinute ?? -1);
+      if (sortBy === "PRIORITY") return priorityRank[a.priority] - priorityRank[b.priority] || a.dateKey.localeCompare(b.dateKey);
+      if (sortBy === "TITLE") return a.title.localeCompare(b.title, "fa");
+      return a.dateKey.localeCompare(b.dateKey) || (a.startMinute ?? 1440) - (b.startMinute ?? 1440);
+    });
+    return result;
+  }, [tasks, completionStates, filter, search, today, workDaysMode, categoryFilter, priorityFilter, sortBy]);
 
   const openCount = tasks.filter((task) => {
     const recurring = !!task.recurrence && task.recurrence !== "NONE";
