@@ -4,7 +4,7 @@ import {
   getAuth,
   type Auth,
 } from "firebase/auth";
-import { getFirestore, type Firestore } from "firebase/firestore";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, type Firestore } from "firebase/firestore";
 
 // Must remain identical to Android's firestore_database_id resource.
 export const FIRESTORE_DATABASE_ID =
@@ -29,9 +29,16 @@ let db: Firestore | null = null;
 if (isFirebaseConfigured) {
   const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
   auth = getAuth(app);
-  // Do not use getFirestore(app) here: that selects the default database,
-  // while Android stores MyDay data in the named database above.
-  db = getFirestore(app, FIRESTORE_DATABASE_ID);
+  // Use IndexedDB-backed Firestore cache for offline reads and queued writes.
+  // Keep the exact named database shared with Android.
+  try {
+    db = initializeFirestore(app, {
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+    }, FIRESTORE_DATABASE_ID);
+  } catch {
+    // Fallback for browsers where persistent storage cannot be initialized.
+    db = getFirestore(app, FIRESTORE_DATABASE_ID);
+  }
 }
 
 export { auth, db };
