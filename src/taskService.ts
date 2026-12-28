@@ -104,7 +104,7 @@ function assertTaskDraft(draft: TaskDraft): void {
     if (!Number.isInteger(draft.recurrenceInterval ?? 1) || (draft.recurrenceInterval ?? 1) < 1 || (draft.recurrenceInterval ?? 1) > 365) throw new Error("فاصله تکرار باید بین ۱ تا ۳۶۵ باشد.");
     if ((draft.recurrenceWeekDays ?? []).some((day) => !Number.isInteger(day) || day < 0 || day > 6)) throw new Error("روزهای هفته برای تکرار معتبر نیستند.");
     if (["CUSTOM_DAYS", "INTERVAL_WEEKS"].includes(recurrence) && !(draft.recurrenceWeekDays?.length)) throw new Error("حداقل یک روز هفته را برای تکرار انتخاب کنید.");
-    if (draft.recurrenceEndDateKey && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(draft.recurrenceEndDateKey) || draft.recurrenceEndDateKey < draft.dateKey)) throw new Error("تاریخ پایان تکرار نمی‌تواند قبل از تاریخ شروع باشد.");
+    if (draft.recurrenceEndDateKey && (!/^\d{4}-\d{2}-\d{2}$/.test(draft.recurrenceEndDateKey) || draft.recurrenceEndDateKey < draft.dateKey)) throw new Error("تاریخ پایان تکرار نمی‌تواند قبل از تاریخ شروع باشد.");
     if (draft.recurrenceMaxCount != null && (!Number.isInteger(draft.recurrenceMaxCount) || draft.recurrenceMaxCount < 1 || draft.recurrenceMaxCount > 10000)) throw new Error("تعداد دفعات تکرار باید بین ۱ تا ۱۰۰۰۰ باشد.");
     if (recurrence === "MONTHLY_DAY" && (!Number.isInteger(draft.recurrenceMonthlyDay) || (draft.recurrenceMonthlyDay ?? 0) < 1 || (draft.recurrenceMonthlyDay ?? 0) > 31)) throw new Error("روز ماه برای تکرار معتبر نیست.");
     if (recurrence === "MONTHLY_LAST_WEEKDAY" && (!Number.isInteger(draft.recurrenceMonthlyLastWeekday) || (draft.recurrenceMonthlyLastWeekday ?? -1) < 0 || (draft.recurrenceMonthlyLastWeekday ?? 7) > 6)) throw new Error("روز هفته برای تکرار ماهانه معتبر نیست.");
