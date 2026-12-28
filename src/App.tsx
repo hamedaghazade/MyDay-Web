@@ -849,7 +849,8 @@ function TaskEditor({
     }}>
       <section className="task-editor" role="dialog" aria-modal="true" aria-labelledby="editor-title">
         <header className="editor-header">
-          <div><span className="eyebrow">{task ? "به‌روزرسانی اطلاعات" : "ثبت مورد جدید"}</span><h2 id="editor-title">{task ? "ویرایش کار" : "ایجاد کار جدید"}</h2></div>
+          <div className="editor-heading-icon"><Sparkles size={21} /></div>
+          <div className="editor-heading-copy"><span className="eyebrow">{task ? "به‌روزرسانی اطلاعات" : "ثبت سریع و منظم"}</span><h2 id="editor-title">{task ? "ویرایش کار" : "ایجاد کار جدید"}</h2><p>ابتدا عنوان و زمان‌بندی را مشخص کنید؛ جزئیات بیشتر در بخش تنظیمات قرار دارد.</p></div>
           <button className="icon-button" onClick={onClose} disabled={saving} aria-label="بستن">×</button>
         </header>
         <form onSubmit={(event) => void submit(event)}>
