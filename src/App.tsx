@@ -126,17 +126,17 @@ export default function App() {
     if (typeof window === "undefined") return "light";
     return window.localStorage.getItem("myday-theme") === "dark" ? "dark" : "light";
   });
-  const [palette, setPalette] = useState(() => {
+  const [designTheme, setDesignTheme] = useState(() => {
     if (typeof window === "undefined") return "sage";
-    return window.localStorage.getItem("myday-palette") || "sage";
+    return window.localStorage.getItem("myday-design-theme") || "sage";
   });
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    document.documentElement.dataset.palette = palette;
+    document.documentElement.dataset.style = designTheme;
     window.localStorage.setItem("myday-theme", theme);
-    window.localStorage.setItem("myday-palette", palette);
-  }, [theme, palette]);
+    window.localStorage.setItem("myday-design-theme", designTheme);
+  }, [theme, designTheme]);
 
   useEffect(() => {
     if (!auth) {
@@ -517,7 +517,7 @@ export default function App() {
             <span className="profile-copy"><strong>{user.displayName || "کاربر MyDay"}</strong><small>{user.email}</small></span>
           </div>
           <div className="sidebar-footer-actions">
-            <label className="palette-picker"><span>رنگ‌بندی</span><select value={palette} onChange={(event) => setPalette(event.target.value)} aria-label="انتخاب تم رنگی"><option value="sage">سبز مریم‌گلی</option><option value="ocean">اقیانوسی</option><option value="lavender">اسطوخودوسی</option><option value="sand">شن‌زار</option><option value="graphite">ذغالی</option></select></label>
+            <label className="palette-picker"><span>قالب ظاهری</span><select value={designTheme} onChange={(event) => setDesignTheme(event.target.value)} aria-label="انتخاب قالب ظاهری"><option value="sage">مینیمال سبز</option><option value="editorial">مجله‌ای</option><option value="studio">استودیو شیشه‌ای</option><option value="compact">فشرده و حرفه‌ای</option><option value="soft">کارت‌های نرم</option></select></label>
             <button type="button" className="footer-action" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
               {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
               <span>{theme === "dark" ? "حالت روشن" : "حالت تاریک"}</span>
@@ -539,7 +539,7 @@ export default function App() {
             </div>
           </div>
           <div className="topbar-actions">
-            <select className="topbar-palette-picker" value={palette} onChange={(event) => setPalette(event.target.value)} aria-label="انتخاب تم رنگی"><option value="sage">سبز</option><option value="ocean">اقیانوسی</option><option value="lavender">یاسی</option><option value="sand">شن‌زار</option><option value="graphite">ذغالی</option></select>
+            <select className="topbar-palette-picker" value={designTheme} onChange={(event) => setDesignTheme(event.target.value)} aria-label="انتخاب قالب ظاهری"><option value="sage">مینیمال</option><option value="editorial">مجله‌ای</option><option value="studio">شیشه‌ای</option><option value="compact">فشرده</option><option value="soft">نرم</option></select>
             <button type="button" className="icon-button theme-button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? "فعال‌سازی حالت روشن" : "فعال‌سازی حالت تاریک"}>
               {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
             </button>
