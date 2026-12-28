@@ -600,6 +600,7 @@ export default function App() {
 
   return (
     <main className="app-frame">
+      <a className="skip-link" href="#main-content">رفتن به محتوای اصلی</a>
       <aside className="sidebar">
         <a className="brand sidebar-brand" href="./" onClick={(event) => { event.preventDefault(); selectFilter("TODAY"); }}>
           <span className="brand-mark"><CheckCircle2 size={21} /></span>
@@ -648,7 +649,7 @@ export default function App() {
         <div className="sidebar-footer">
           <div className="profile-row">
             {user.photoURL
-              ? <img className="avatar" src={user.photoURL} alt="" />
+              ? <img className="avatar" src={user.photoURL} alt="" loading="lazy" referrerPolicy="no-referrer" />
               : <span className="avatar avatar-fallback"><UserCircle size={20} /></span>}
             <span className="profile-copy"><strong>{user.displayName || "کاربر MyDay"}</strong><small>{user.email}</small></span>
           </div>
@@ -665,7 +666,7 @@ export default function App() {
         </div>
       </aside>
 
-      <div className="app-main">
+      <div className="app-main" id="main-content" tabIndex={-1}>
         <header className="topbar">
           <div className="topbar-context">
             <div className="mobile-brand"><span className="brand-mark"><CheckCircle2 size={18} /></span><strong>MyDay</strong></div>
