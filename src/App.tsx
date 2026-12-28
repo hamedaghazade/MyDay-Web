@@ -15,6 +15,8 @@ import { auth, db, googleProvider, isFirebaseConfigured } from "./firebase";
 import {
   ArrowUpRight,
   BarChart3,
+  Bell,
+  BellOff,
   CalendarDays,
   CheckCircle2,
   ChevronLeft,
@@ -638,12 +640,13 @@ export default function App() {
         <header className="topbar">
           <div className="topbar-context">
             <div className="mobile-brand"><span className="brand-mark"><CheckCircle2 size={18} /></span><strong>MyDay</strong></div>
-            <div className={"sync-indicator " + (dataStatus === "ready" ? "is-connected" : "")}>
+            <div className={"sync-indicator " + (isOnline && dataStatus === "ready" ? "is-connected" : "")} aria-live="polite">
               <span className="sync-dot" />
-              {dataStatus === "ready" ? "همگام با فضای ابری" : dataStatus === "loading" ? "در حال همگام‌سازی" : "وضعیت اتصال"}
+              {!isOnline ? "آفلاین · تغییرات پس از اتصال همگام می‌شوند" : dataStatus === "ready" ? "همگام با فضای ابری" : dataStatus === "loading" ? "در حال همگام‌سازی" : dataStatus === "error" ? "خطای همگام‌سازی" : "وضعیت اتصال"}
             </div>
           </div>
           <div className="topbar-actions">
+            <button type="button" className={"icon-button notification-button " + (notificationsEnabled ? "is-enabled" : "")} onClick={() => void handleNotificationToggle()} aria-label={notificationsEnabled ? "خاموش کردن یادآورها" : "فعال‌سازی یادآورها"} aria-pressed={notificationsEnabled} title={notificationsEnabled ? "یادآورها روشن هستند" : "فعال‌سازی یادآورها"}>{notificationsEnabled ? <Bell size={18} /> : <BellOff size={18} />}</button>
             <select className="topbar-palette-picker" value={designTheme} onChange={(event) => setDesignTheme(event.target.value)} aria-label="انتخاب قالب ظاهری"><option value="sage">مینیمال</option><option value="editorial">مجله‌ای</option><option value="studio">شیشه‌ای</option><option value="compact">فشرده</option><option value="soft">نرم</option></select>
             <button type="button" className="icon-button theme-button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? "فعال‌سازی حالت روشن" : "فعال‌سازی حالت تاریک"}>
               {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
