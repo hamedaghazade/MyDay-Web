@@ -104,6 +104,13 @@ function toTimeValue(minutes?: number): string {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
+function shiftDateKey(key: string, days: number): string {
+  const date = new Date(`${key}T12:00:00`);
+  date.setDate(date.getDate() + days);
+  return localDateKey(date);
+}
+
+
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "عملیات ناموفق بود. دوباره تلاش کنید.";
@@ -116,6 +123,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
   const [completionStates, setCompletionStates] = useState<Record<string, boolean>>({});
+  const [completionHistory, setCompletionHistory] = useState<{ dateKey: string; completed: boolean }[]>([]);
   const [workDaysMode, setWorkDaysMode] = useState<"SAT_TO_THU" | "SAT_TO_WED">("SAT_TO_THU");
   const [dataStatus, setDataStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [dataError, setDataError] = useState("");
@@ -163,6 +171,7 @@ export default function App() {
     if (!user || !db) {
       setTasks([]);
       setCompletionStates({});
+      setCompletionHistory([]);
       setWorkDaysMode("SAT_TO_THU");
       setDataStatus("idle");
       setDataError("");
@@ -175,6 +184,7 @@ export default function App() {
     let detailRows: Record<string, DocumentData> = {};
     let subtaskRows: Record<string, DocumentData> = {};
     let completionRows: Record<string, boolean> = {};
+    let completionHistoryRows: { dateKey: string; completed: boolean }[] = [];
     const publish = () => {
       const nextTasks = taskRows.flatMap(({ id, data }) => {
         if (data.userId !== user.uid) return [];
@@ -188,6 +198,7 @@ export default function App() {
       );
       setTasks(nextTasks);
       setCompletionStates(completionRows);
+      setCompletionHistory(completionHistoryRows);
       setDataStatus("ready");
     };
 
@@ -230,6 +241,12 @@ export default function App() {
           createTaskCompletionId(String(item.data().taskId), String(item.data().dateKey)),
           item.data().completed === true,
         ]));
+        completionHistoryRows = snapshot.docs.flatMap((item) => {
+          const dateKey = item.data().dateKey;
+          return typeof dateKey === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(dateKey)
+            ? [{ dateKey, completed: item.data().completed === true }]
+            : [];
+        });
         publish();
       },
       (cause) => { setDataError(cause.message); setDataStatus("error"); },
@@ -328,6 +345,18 @@ export default function App() {
     key,
   }));
   const todayFocusTasks = todayTasks.filter((task) => task.topPriority || task.priority === "HIGH").slice(0, 3);
+  const estimatedMinutesTotal = tasks.reduce((sum, task) => sum + task.durationMinutes, 0);
+  const actualMinutesTotal = tasks.reduce((sum, task) => sum + (task.actualMinutes ?? 0), 0);
+  const actualTrackedCount = tasks.filter((task) => typeof task.actualMinutes === "number").length;
+  const weeklyCompletionStats = Array.from({ length: 7 }, (_, index) => {
+    const dateKey = shiftDateKey(today, index - 6);
+    return {
+      dateKey,
+      label: formatJalaliDate(dateKey, { weekday: "short", day: "numeric" }),
+      count: completionHistory.filter((item) => item.dateKey === dateKey && item.completed).length,
+    };
+  });
+  const weeklyCompletionMax = Math.max(1, ...weeklyCompletionStats.map((item) => item.count));
 
   const selectFilter = (nextFilter: TaskFilter) => {
     setSection("TASKS");
@@ -862,6 +891,16 @@ export default function App() {
                   <strong className="overdue-number">{new Intl.NumberFormat("fa-IR").format(overdueCount)}</strong>
                   <p>کارهای غیرتکراری که تاریخ آن‌ها گذشته و هنوز تکمیل نشده‌اند.</p>
                   <button type="button" className="text-link" onClick={() => selectFilter("ALL")}>مشاهده همه کارها <ChevronLeft size={15} /></button>
+                </section>
+                <section className="insight-card time-comparison-card">
+                  <div className="insight-card-heading"><div><span className="eyebrow">مدیریت زمان</span><h2>زمان تخمینی در برابر واقعی</h2></div><Clock3 size={19} /></div>
+                  <div className="time-comparison-values"><div><small>تخمینی</small><strong>{new Intl.NumberFormat("fa-IR").format(estimatedMinutesTotal)} <small>دقیقه</small></strong></div><div><small>ثبت‌شده واقعی</small><strong>{new Intl.NumberFormat("fa-IR").format(actualMinutesTotal)} <small>دقیقه</small></strong></div></div>
+                  <div className="time-comparison-track"><i style={{ width: (estimatedMinutesTotal ? Math.min(100, actualMinutesTotal / estimatedMinutesTotal * 100) : 0) + "%" }} /></div>
+                  <p>{new Intl.NumberFormat("fa-IR").format(actualTrackedCount)} کار از {new Intl.NumberFormat("fa-IR").format(tasks.length)} کار دارای زمان واقعی ثبت‌شده هستند.</p>
+                </section>
+                <section className="insight-card weekly-trend-card">
+                  <div className="insight-card-heading"><div><span className="eyebrow">روند هفتگی</span><h2>تکمیل کارها در ۷ روز اخیر</h2></div><BarChart3 size={19} /></div>
+                  <div className="weekly-bars">{weeklyCompletionStats.map((item) => <div className="weekly-bar-column" key={item.dateKey} title={`${item.label}: ${item.count}`}><strong>{new Intl.NumberFormat("fa-IR").format(item.count)}</strong><span className="weekly-bar-track"><i style={{ height: (item.count / weeklyCompletionMax * 100) + "%" }} /></span><small>{item.label}</small></div>)}</div>
                 </section>
                 <section className="insight-card completion-card">
                   <div className="insight-card-heading"><div><span className="eyebrow">وضعیت امروز</span><h2>کارهای امروز</h2></div><CalendarDays size={19} /></div>
