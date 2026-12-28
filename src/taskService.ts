@@ -126,7 +126,7 @@ export async function saveTask(
   assertTaskDraft(draft);
   const taskRef = taskId
     ? doc(db, "users", uid, "tasks", taskId)
-    : doc(taskCollection(db));
+    : doc(taskCollection(db, uid));
   const detailsRef = doc(db, "users", uid, "taskDetails", taskRef.id);
   const subtasksRef = doc(db, "users", uid, "taskSubtasks", taskRef.id);
   const now = serverTimestamp();
