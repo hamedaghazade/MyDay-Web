@@ -727,6 +727,7 @@ export default function App() {
         <TaskEditor
           task={editorTask}
           tasks={tasks}
+          workDaysMode={workDaysMode}
           saving={actionTaskId === "new" || (!!editorTask && actionTaskId === editorTask.id)}
           onClose={() => setEditorTask(undefined)}
           onSave={handleSaveTask}
@@ -739,12 +740,14 @@ export default function App() {
 function TaskEditor({
   task,
   tasks,
+  workDaysMode,
   saving,
   onClose,
   onSave,
 }: {
   task: TaskRecord | null;
   tasks: TaskRecord[];
+  workDaysMode: "SAT_TO_THU" | "SAT_TO_WED";
   saving: boolean;
   onClose: () => void;
   onSave: (draft: TaskDraft) => Promise<void>;
@@ -863,7 +866,7 @@ function TaskEditor({
             <div className="editor-section editor-schedule-section">
               <div className="editor-section-heading"><div><span className="eyebrow">زمان‌بندی</span><h3>چه زمانی انجام شود؟</h3></div><Clock3 size={18} /></div>
               <div className="form-grid">
-                <JalaliDatePicker label="تاریخ شروع" value={dateKey} required onChange={(nextDate) => { setDateKey(nextDate); setRecurrenceMonthlyDay(String(jalaliParts(nextDate).day)); }} />
+                <JalaliDatePicker label="تاریخ شروع" value={dateKey} required workDaysMode={workDaysMode} onChange={(nextDate) => { setDateKey(nextDate); setRecurrenceMonthlyDay(String(jalaliParts(nextDate).day)); }} />
                 <TimePicker label="زمان شروع (اختیاری)" value={time} optional onChange={setTime} />
               </div>
             </div>
@@ -882,7 +885,7 @@ function TaskEditor({
                 {recurrence === "WEEKDAYS" && <p className="recurrence-hint">روزهای کاری مطابق تنظیمات همگام‌شده از اندروید محاسبه می‌شوند.</p>}
                 {recurrence === "WEEKLY" && <p className="recurrence-hint">این کار در همان روز هفته‌ای تکرار می‌شود که برای تاریخ شروع انتخاب کرده‌اید.</p>}
                 <div className="recurrence-options-grid recurrence-limits">
-                  <JalaliDatePicker label="پایان تکرار (اختیاری)" value={recurrenceEndDateKey} min={dateKey} placeholder="بدون تاریخ پایان" onChange={setRecurrenceEndDateKey} />
+                  <JalaliDatePicker label="پایان تکرار (اختیاری)" value={recurrenceEndDateKey} min={dateKey} workDaysMode={workDaysMode} placeholder="بدون تاریخ پایان" onChange={setRecurrenceEndDateKey} />
                   <label className="field"><span>تعداد دفعات (اختیاری)</span><input type="number" min={1} max={999} value={recurrenceMaxCount} onChange={(event) => setRecurrenceMaxCount(event.target.value)} placeholder="بدون محدودیت" /></label>
                   <label className="field"><span>مبنای تکرار</span><select value={recurrenceMode} onChange={(event) => setRecurrenceMode(event.target.value)}><option value="FIXED">بر اساس تاریخ برنامه‌ریزی‌شده</option><option value="AFTER_COMPLETION">پس از انجام کار</option></select></label>
                 </div>
