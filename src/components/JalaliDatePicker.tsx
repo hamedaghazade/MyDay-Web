@@ -68,7 +68,7 @@ export function JalaliDatePicker({ label, value, onChange, min, required, placeh
               <button type="button" aria-label="ماه بعد" onClick={() => setMonthAnchor(shiftJalaliMonth(monthAnchor, 1))}><ChevronLeft size={17} /></button>
             </div>
           </div>
-          <div className="jalali-picker-weekdays">{weekdays.map((day, index) => <span className={index === 6 ? "is-holiday" : ""} key={day}>{day}</span>)}</div>
+          <div className="jalali-picker-weekdays">{weekdays.map((day, index) => <span className={index === 6 || (index === 5 && workDaysMode === "SAT_TO_WED") ? "is-holiday" : ""} key={day}>{day}</span>)}</div>
           <div className="jalali-picker-grid">
             {cells.map((cell) => {
               const holiday = getIranHoliday(cell.dateKey);
