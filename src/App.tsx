@@ -389,6 +389,93 @@ export default function App() {
     }
   }
 
+  const selectedVisibleTasks = visibleTasks.filter((task) => selectedTaskIds.includes(task.id));
+
+  async function handleBulkComplete() {
+    if (!user || !db || selectedVisibleTasks.length === 0) return;
+    setActionTaskId("bulk");
+    setError("");
+    try {
+      await Promise.all(selectedVisibleTasks
+        .filter((task) => !isTaskCompletedForOccurrence(task, completionStates, task.occurrenceDateKey))
+        .map((task) => setTaskCompleted(db!, user.uid, task, task.occurrenceDateKey, true, workDaysMode)));
+      setSelectedTaskIds([]);
+    } catch (cause) {
+      setError(getErrorMessage(cause));
+    } finally {
+      setActionTaskId("");
+    }
+  }
+
+  async function handleBulkDelete() {
+    if (!user || !db || selectedVisibleTasks.length === 0) return;
+    if (!window.confirm(`حذف ${selectedVisibleTasks.length} کار انتخاب‌شده و سوابق تکمیل آن‌ها؟ این عملیات قابل بازگشت نیست.`)) return;
+    setActionTaskId("bulk");
+    setError("");
+    try {
+      await Promise.all(selectedVisibleTasks.map((task) => deleteTask(db!, user.uid, task.id)));
+      setSelectedTaskIds([]);
+    } catch (cause) {
+      setError(getErrorMessage(cause));
+    } finally {
+      setActionTaskId("");
+    }
+  }
+
+  async function handleNotificationToggle() {
+    if (!("Notification" in window)) {
+      setError("این مرورگر از اعلان‌های دسکتاپ پشتیبانی نمی‌کند.");
+      return;
+    }
+    if (notificationsEnabled) {
+      setNotificationsEnabled(false);
+      window.localStorage.setItem("myday-notifications", "off");
+      return;
+    }
+    const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    if (permission === "granted") {
+      setNotificationsEnabled(true);
+      window.localStorage.setItem("myday-notifications", "on");
+      setError("");
+    } else {
+      setError("مجوز اعلان داده نشد. از تنظیمات مرورگر آن را فعال کنید.");
+    }
+  }
+
+  useEffect(() => {
+    const updateOnline = () => setIsOnline(true);
+    const updateOffline = () => setIsOnline(false);
+    window.addEventListener("online", updateOnline);
+    window.addEventListener("offline", updateOffline);
+    return () => {
+      window.removeEventListener("online", updateOnline);
+      window.removeEventListener("offline", updateOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!notificationsEnabled || !user || !("Notification" in window) || Notification.permission !== "granted") return;
+    const notifyDueTasks = () => {
+      const now = new Date();
+      const dateKey = localDateKey(now);
+      const minute = now.getHours() * 60 + now.getMinutes();
+      for (const task of tasks) {
+        if (task.startMinute === undefined) continue;
+        const recurring = !!task.recurrence && task.recurrence !== "NONE";
+        const due = recurring ? matchesRecurrence(task, dateKey, workDaysMode) : task.dateKey === dateKey;
+        if (!due || task.startMinute > minute || minute - task.startMinute > 1) continue;
+        if (isTaskCompletedForOccurrence(task, completionStates, dateKey)) continue;
+        const key = `myday-notified-${task.id}-${dateKey}`;
+        if (window.localStorage.getItem(key)) continue;
+        new Notification("یادآوری MyDay", { body: task.title, tag: key });
+        window.localStorage.setItem(key, "1");
+      }
+    };
+    notifyDueTasks();
+    const timer = window.setInterval(notifyDueTasks, 30000);
+    return () => window.clearInterval(timer);
+  }, [notificationsEnabled, user, tasks, completionStates, workDaysMode]);
+
   async function handleDeleteTask(task: TaskRecord) {
     if (!user || !db) return;
     const confirmed = window.confirm(`کار «${task.title}» و سوابق تکمیل آن حذف شود؟ این عملیات قابل بازگشت نیست.`);
