@@ -8,7 +8,7 @@ type Props = {
 };
 
 const hours = Array.from({ length: 24 }, (_, index) => String(index).padStart(2, "0"));
-const minutes = Array.from({ length: 12 }, (_, index) => String(index * 5).padStart(2, "0"));
+const minutes = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, "0"));
 
 export function TimePicker({ label, value, onChange, optional = false }: Props) {
   const [hour = "", minute = ""] = value.split(":");
