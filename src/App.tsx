@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -45,7 +45,7 @@ import { TaskCard } from "./components/TaskCard";
 import { createTaskCompletionId } from "./taskCompletionId.mjs";
 import { isTaskCompletedForOccurrence } from "./taskCompletionState.mjs";
 import { matchesRecurrence } from "./recurrence.mjs";
-import { unresolvedBlockers, sanitizeBlockedBy, wouldCreateDependencyCycle } from "./dependencyGraph.mjs";
+import { sanitizeBlockedBy, wouldCreateDependencyCycle } from "./dependencyGraph.mjs";
 import {
   deleteTask,
   saveTask,
@@ -92,6 +92,8 @@ const STATUS_LABELS: Record<TaskStatus, string> = {
   SOMEDAY: "شاید در آینده",
 };
 
+const PERSIAN_NUMBER_FORMATTER = new Intl.NumberFormat("fa-IR");
+
 const WEEKDAY_OPTIONS: [number, string][] = [
   [0, "شنبه"], [1, "یکشنبه"], [2, "دوشنبه"], [3, "سه‌شنبه"],
   [4, "چهارشنبه"], [5, "پنجشنبه"], [6, "جمعه"],
@@ -135,6 +137,7 @@ export default function App() {
   const [dataError, setDataError] = useState("");
   const [filter, setFilter] = useState<TaskFilter>("ALL");
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
   const [categoryFilter, setCategoryFilter] = useState<TaskCategory | "ALL">("ALL");
   const [priorityFilter, setPriorityFilter] = useState<TaskPriority | "ALL">("ALL");
   const [sortBy, setSortBy] = useState<"DATE_ASC" | "DATE_DESC" | "PRIORITY" | "TITLE">("DATE_ASC");
@@ -277,9 +280,18 @@ export default function App() {
       completed: isTaskCompletedForOccurrence(task, completionStates, occurrenceDateKey),
     };
   }), [tasks, completionStates, today, workDaysMode]);
+  const blockersByTaskId = useMemo(() => {
+    const byId = new Map(dependencyTasks.map((task) => [task.id, task]));
+    const result = new Map<string, Pick<TaskRecord, "id" | "title">[]>();
+    for (const task of tasks) result.set(task.id, (task.blockedBy ?? []).flatMap((id) => {
+      const blocker = byId.get(id);
+      return blocker && !blocker.completed ? [{ id: blocker.id, title: blocker.title }] : [];
+    }));
+    return result;
+  }, [tasks, dependencyTasks]);
 
   const visibleTasks = useMemo(() => {
-    const normalizedSearch = search.trim().toLocaleLowerCase("fa");
+    const normalizedSearch = deferredSearch.trim().toLocaleLowerCase("fa");
     const result = tasks.flatMap((task) => {
       const recurring = !!task.recurrence && task.recurrence !== "NONE";
       const dueToday = recurring ? matchesRecurrence(task, today, workDaysMode) : task.dateKey === today;
@@ -307,14 +319,32 @@ export default function App() {
       return a.dateKey.localeCompare(b.dateKey) || (a.startMinute ?? 1440) - (b.startMinute ?? 1440);
     });
     return result;
-  }, [tasks, completionStates, filter, search, today, workDaysMode, categoryFilter, priorityFilter, sortBy]);
+  }, [tasks, completionStates, filter, deferredSearch, today, workDaysMode, categoryFilter, priorityFilter, sortBy]);
 
-  const openCount = tasks.filter((task) => {
-    const recurring = !!task.recurrence && task.recurrence !== "NONE";
-    const occurrenceDateKey = recurring && matchesRecurrence(task, today, workDaysMode) ? today : task.dateKey;
-    return !isTaskCompletedForOccurrence(task, completionStates, occurrenceDateKey);
-  }).length;
-  const completedCount = tasks.length - openCount;
+  const dashboardStats = useMemo(() => {
+    const categoryCounts: Record<TaskCategory, number> = { WORK: 0, PERSONAL: 0, STUDY: 0, HEALTH: 0 };
+    const priorityCounts: Record<TaskPriority, number> = { HIGH: 0, MEDIUM: 0, LOW: 0 };
+    let openCount = 0, overdueCount = 0, estimatedMinutesTotal = 0, actualMinutesTotal = 0, actualTrackedCount = 0, todayCompletedCount = 0;
+    for (const task of tasks) {
+      const recurring = !!task.recurrence && task.recurrence !== "NONE";
+      const dueToday = recurring ? matchesRecurrence(task, today, workDaysMode) : task.dateKey === today;
+      const occurrenceDateKey = dueToday ? today : task.dateKey;
+      const completed = isTaskCompletedForOccurrence(task, completionStates, occurrenceDateKey);
+      if (!completed) openCount += 1;
+      if (!recurring && task.dateKey < today && !completed) overdueCount += 1;
+      if (dueToday && isTaskCompletedForOccurrence(task, completionStates, today)) todayCompletedCount += 1;
+      categoryCounts[task.category] += 1;
+      priorityCounts[task.priority] += 1;
+      estimatedMinutesTotal += task.durationMinutes;
+      if (typeof task.actualMinutes === "number") { actualMinutesTotal += task.actualMinutes; actualTrackedCount += 1; }
+    }
+    return {
+      openCount, overdueCount, completedCount: tasks.length - openCount,
+      completionRate: tasks.length ? Math.round(((tasks.length - openCount) / tasks.length) * 100) : 0,
+      categoryCounts, priorityCounts, estimatedMinutesTotal, actualMinutesTotal, actualTrackedCount, todayCompletedCount,
+    };
+  }, [tasks, completionStates, today, workDaysMode]);
+  const { openCount, completedCount, completionRate, overdueCount, estimatedMinutesTotal, actualMinutesTotal, actualTrackedCount } = dashboardStats;
 
   const todayTasks = useMemo(() => tasks.flatMap((task) => {
     const recurring = !!task.recurrence && task.recurrence !== "NONE";
@@ -336,34 +366,22 @@ export default function App() {
     return completed ? [] : [{ ...task, occurrenceDateKey, dueToday, urgent: dueToday }];
   }), [tasks, today, workDaysMode, completionStates]);
 
-  const overdueCount = tasks.filter((task) => {
-    if (task.recurrence && task.recurrence !== "NONE") return false;
-    return task.dateKey < today && !isTaskCompletedForOccurrence(task, completionStates, task.dateKey);
-  }).length;
-
-  const completionRate = tasks.length ? Math.round((completedCount / tasks.length) * 100) : 0;
-  const categoryStats = Object.entries(CATEGORY_LABELS).map(([key, label]) => ({
-    label,
-    count: tasks.filter((task) => task.category === key).length,
-  }));
-  const priorityStats = Object.entries(PRIORITY_LABELS).map(([key, label]) => ({
-    label,
-    count: tasks.filter((task) => task.priority === key).length,
-    key,
-  }));
-  const todayFocusTasks = todayTasks.filter((task) => task.topPriority || task.priority === "HIGH").slice(0, 3);
-  const estimatedMinutesTotal = tasks.reduce((sum, task) => sum + task.durationMinutes, 0);
-  const actualMinutesTotal = tasks.reduce((sum, task) => sum + (task.actualMinutes ?? 0), 0);
-  const actualTrackedCount = tasks.filter((task) => typeof task.actualMinutes === "number").length;
-  const weeklyCompletionStats = Array.from({ length: 7 }, (_, index) => {
-    const dateKey = shiftDateKey(today, index - 6);
-    return {
-      dateKey,
-      label: formatJalaliDate(dateKey, { weekday: "short", day: "numeric" }),
-      count: completionHistory.filter((item) => item.dateKey === dateKey && item.completed).length,
-    };
-  });
-  const weeklyCompletionMax = Math.max(1, ...weeklyCompletionStats.map((item) => item.count));
+  const categoryStats = useMemo(() => Object.entries(CATEGORY_LABELS).map(([key, label]) => ({
+    label, count: dashboardStats.categoryCounts[key as TaskCategory],
+  })), [dashboardStats]);
+  const priorityStats = useMemo(() => Object.entries(PRIORITY_LABELS).map(([key, label]) => ({
+    label, count: dashboardStats.priorityCounts[key as TaskPriority], key,
+  })), [dashboardStats]);
+  const todayFocusTasks = useMemo(() => todayTasks.filter((task) => task.topPriority || task.priority === "HIGH").slice(0, 3), [todayTasks]);
+  const weeklyCompletionStats = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of completionHistory) if (item.completed) counts.set(item.dateKey, (counts.get(item.dateKey) ?? 0) + 1);
+    return Array.from({ length: 7 }, (_, index) => {
+      const dateKey = shiftDateKey(today, index - 6);
+      return { dateKey, label: formatJalaliDate(dateKey, { weekday: "short", day: "numeric" }), count: counts.get(dateKey) ?? 0 };
+    });
+  }, [today, completionHistory]);
+  const weeklyCompletionMax = useMemo(() => Math.max(1, ...weeklyCompletionStats.map((item) => item.count)), [weeklyCompletionStats]);
 
   const selectFilter = (nextFilter: TaskFilter) => {
     setSection("TASKS");
@@ -415,7 +433,7 @@ export default function App() {
     }
   }
 
-  async function handleToggleTask(task: TaskRecord, occurrenceDateKey: string, completed: boolean) {
+  const handleToggleTask = useCallback(async (task: TaskRecord, occurrenceDateKey: string, completed: boolean) => {
     if (!user || !db) return;
     setActionTaskId(task.id);
     setError("");
@@ -426,9 +444,12 @@ export default function App() {
     } finally {
       setActionTaskId("");
     }
-  }
+  }, [user, db, workDaysMode]);
 
-  const selectedVisibleTasks = visibleTasks.filter((task) => selectedTaskIds.includes(task.id));
+  const selectedVisibleTasks = useMemo(() => {
+    const selected = new Set(selectedTaskIds);
+    return visibleTasks.filter((task) => selected.has(task.id));
+  }, [visibleTasks, selectedTaskIds]);
 
   useEffect(() => {
     const visibleIds = new Set(visibleTasks.map((task) => task.id));
@@ -540,7 +561,7 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [notificationsEnabled, user, tasks, completionStates, workDaysMode]);
 
-  async function handleDeleteTask(task: TaskRecord) {
+  const handleDeleteTask = useCallback(async (task: TaskRecord) => {
     if (!user || !db) return;
     if (!isOnline) { setError("برای حذف کار و پاک‌سازی سوابق تکمیل، اتصال اینترنت لازم است."); return; }
     const confirmed = window.confirm(`کار «${task.title}» و سوابق تکمیل آن حذف شود؟ این عملیات قابل بازگشت نیست.`);
@@ -554,7 +575,11 @@ export default function App() {
     } finally {
       setActionTaskId("");
     }
-  }
+  }, [user, db, isOnline]);
+  const handleSelectTask = useCallback((taskId: string, selected: boolean) => {
+    setSelectedTaskIds((current) => selected ? (current.includes(taskId) ? current : [...current, taskId]) : current.filter((id) => id !== taskId));
+  }, []);
+  const handleEditTask = useCallback((task: TaskRecord) => setEditorTask(task), []);
 
   if (!isFirebaseConfigured) {
     return (
@@ -653,7 +678,7 @@ export default function App() {
               <LayoutGrid size={18} /><span>ماتریس آیزنهاور</span>
             </button>
             <button type="button" className={"nav-link" + (section === "TASKS" && filter === "ALL" ? " active" : "")} onClick={() => selectFilter("ALL")}>
-              <ClipboardList size={18} /><span>همه کارها</span><em>{new Intl.NumberFormat("fa-IR").format(tasks.length)}</em>
+              <ClipboardList size={18} /><span>همه کارها</span><em>{PERSIAN_NUMBER_FORMATTER.format(tasks.length)}</em>
             </button>
             <button type="button" className={"nav-link" + (section === "TASKS" && filter === "INBOX" ? " active" : "")} onClick={() => selectFilter("INBOX")}>
               <Inbox size={18} /><span>صندوق ورودی</span>
@@ -740,22 +765,22 @@ export default function App() {
               <section className="stats-row" aria-label="خلاصه کارها">
                 <button type="button" className="stat-card" onClick={() => selectFilter("ALL")}>
                   <span className="stat-icon sage"><ClipboardList size={18} /></span>
-                  <span className="stat-copy"><small>همه کارها</small><strong>{new Intl.NumberFormat("fa-IR").format(tasks.length)}</strong></span>
+                  <span className="stat-copy"><small>همه کارها</small><strong>{PERSIAN_NUMBER_FORMATTER.format(tasks.length)}</strong></span>
                   <ArrowUpRight className="stat-arrow" size={16} />
                 </button>
                 <button type="button" className="stat-card" onClick={() => selectFilter("TODAY")}>
                   <span className="stat-icon amber"><Clock3 size={18} /></span>
-                  <span className="stat-copy"><small>در انتظار انجام</small><strong>{new Intl.NumberFormat("fa-IR").format(openCount)}</strong></span>
+                  <span className="stat-copy"><small>در انتظار انجام</small><strong>{PERSIAN_NUMBER_FORMATTER.format(openCount)}</strong></span>
                   <ArrowUpRight className="stat-arrow" size={16} />
                 </button>
                 <button type="button" className="stat-card" onClick={() => selectFilter("COMPLETED")}>
                   <span className="stat-icon green"><CheckCircle2 size={18} /></span>
-                  <span className="stat-copy"><small>انجام‌شده</small><strong>{new Intl.NumberFormat("fa-IR").format(completedCount)}</strong></span>
+                  <span className="stat-copy"><small>انجام‌شده</small><strong>{PERSIAN_NUMBER_FORMATTER.format(completedCount)}</strong></span>
                   <ArrowUpRight className="stat-arrow" size={16} />
                 </button>
                 <button type="button" className="stat-card" onClick={() => { selectFilter("TODAY"); setSelectedDate(today); }}>
                   <span className="stat-icon blue"><CalendarDays size={18} /></span>
-                  <span className="stat-copy"><small>کارهای امروز</small><strong>{new Intl.NumberFormat("fa-IR").format(todayTasks.length)}</strong></span>
+                  <span className="stat-copy"><small>کارهای امروز</small><strong>{PERSIAN_NUMBER_FORMATTER.format(todayTasks.length)}</strong></span>
                   <ArrowUpRight className="stat-arrow" size={16} />
                 </button>
               </section>
@@ -764,12 +789,12 @@ export default function App() {
                 <section className="focus-panel">
                   <div className="focus-panel-heading">
                     <div><span className="eyebrow">تمرکز امروز</span><h2>اولویت‌های اصلی</h2></div>
-                    <span className="focus-count">{new Intl.NumberFormat("fa-IR").format(todayFocusTasks.length)} مورد</span>
+                    <span className="focus-count">{PERSIAN_NUMBER_FORMATTER.format(todayFocusTasks.length)} مورد</span>
                   </div>
                   <div className="focus-list">
                     {todayFocusTasks.map((task, index) => (
                       <button type="button" className="focus-item" key={task.id} onClick={() => setEditorTask(task)}>
-                        <span className="focus-index">{new Intl.NumberFormat("fa-IR").format(index + 1)}</span>
+                        <span className="focus-index">{PERSIAN_NUMBER_FORMATTER.format(index + 1)}</span>
                         <span className="focus-copy"><strong>{task.title}</strong><small>{task.startMinute === undefined ? "بدون ساعت مشخص" : toTimeValue(task.startMinute)} · {CATEGORY_LABELS[task.category]}</small></span>
                         <ArrowUpRight size={16} />
                       </button>
@@ -782,7 +807,7 @@ export default function App() {
                 <div className="workspace-toolbar">
                   <div className="workspace-title">
                     <div><span className="eyebrow">فهرست کارها</span><h2>{pageTitle}</h2></div>
-                    <span className="result-count">{new Intl.NumberFormat("fa-IR").format(visibleTasks.length)} مورد</span>
+                    <span className="result-count">{PERSIAN_NUMBER_FORMATTER.format(visibleTasks.length)} مورد</span>
                   </div>
                   <div className="toolbar-controls">
                     <div className="filter-tabs" role="tablist" aria-label="فیلتر کارها">
@@ -803,7 +828,7 @@ export default function App() {
                     </label>
                     <div className="bulk-toolbar">
                       <label className="bulk-select-all"><input type="checkbox" checked={visibleTasks.length > 0 && visibleTasks.every((task) => selectedTaskIds.includes(task.id))} onChange={(event) => setSelectedTaskIds(event.target.checked ? visibleTasks.map((task) => task.id) : [])} /><span>انتخاب همه نتایج</span></label>
-                      {selectedVisibleTasks.length > 0 && <><span className="bulk-count">{new Intl.NumberFormat("fa-IR").format(selectedVisibleTasks.length)} انتخاب</span><button type="button" className="secondary-button" onClick={() => void handleBulkComplete()} disabled={actionTaskId === "bulk"}>تکمیل انتخاب‌شده‌ها</button><button type="button" className="danger-button" onClick={() => void handleBulkDelete()} disabled={actionTaskId === "bulk"}>حذف انتخاب‌شده‌ها</button></>}
+                      {selectedVisibleTasks.length > 0 && <><span className="bulk-count">{PERSIAN_NUMBER_FORMATTER.format(selectedVisibleTasks.length)} انتخاب</span><button type="button" className="secondary-button" onClick={() => void handleBulkComplete()} disabled={actionTaskId === "bulk"}>تکمیل انتخاب‌شده‌ها</button><button type="button" className="danger-button" onClick={() => void handleBulkDelete()} disabled={actionTaskId === "bulk"}>حذف انتخاب‌شده‌ها</button></>}
                     </div>
                   </div>
                 </div>
@@ -822,7 +847,7 @@ export default function App() {
                   <div className="task-list">
                     {visibleTasks.map((task) => {
                       const completed = isTaskCompletedForOccurrence(task, completionStates, task.occurrenceDateKey);
-                      const blockers = unresolvedBlockers(task, dependencyTasks);
+                      const blockers = blockersByTaskId.get(task.id) ?? [];
                       return (
                         <TaskCard
                           key={task.id}
@@ -831,10 +856,10 @@ export default function App() {
                           blockers={blockers}
                           busy={actionTaskId === task.id || actionTaskId === "bulk"}
                           selected={selectedTaskIds.includes(task.id)}
-                          onSelect={(selected) => setSelectedTaskIds((current) => selected ? [...new Set([...current, task.id])] : current.filter((id) => id !== task.id))}
-                          onToggle={(next) => void handleToggleTask(task, task.occurrenceDateKey, next)}
-                          onEdit={() => setEditorTask(task)}
-                          onDelete={() => void handleDeleteTask(task)}
+                          onSelect={handleSelectTask}
+                          onToggle={handleToggleTask}
+                          onEdit={handleEditTask}
+                          onDelete={handleDeleteTask}
                         />
                       );
                     })}
@@ -853,7 +878,7 @@ export default function App() {
               <section className="agenda-panel">
                 <div className="agenda-heading">
                   <div><span className="eyebrow">برنامه روز انتخاب‌شده</span><h2>{formatJalaliDate(selectedDate, { weekday: "long", day: "numeric", month: "long" })}</h2></div>
-                  <span className="result-count">{new Intl.NumberFormat("fa-IR").format(selectedDateTasks.length)} مورد</span>
+                  <span className="result-count">{PERSIAN_NUMBER_FORMATTER.format(selectedDateTasks.length)} مورد</span>
                 </div>
                 {selectedDateTasks.length === 0 ? (
                   <div className="empty-state compact-empty"><span className="empty-icon"><CalendarDays size={21} /></span><h2>برای این روز کاری ثبت نشده</h2><p>می‌توانید یک کار جدید برای این تاریخ ایجاد کنید.</p><button className="primary-button" onClick={() => setEditorTask(null)}><Plus size={16} />ثبت کار</button></div>
@@ -864,11 +889,11 @@ export default function App() {
                         key={task.id}
                         task={task}
                         completed={isTaskCompletedForOccurrence(task, completionStates, task.occurrenceDateKey)}
-                        blockers={unresolvedBlockers(task, dependencyTasks)}
+                        blockers={blockersByTaskId.get(task.id) ?? []}
                         busy={actionTaskId === task.id}
-                        onToggle={(next) => void handleToggleTask(task, task.occurrenceDateKey, next)}
-                        onEdit={() => setEditorTask(task)}
-                        onDelete={() => void handleDeleteTask(task)}
+                        onToggle={handleToggleTask}
+                        onEdit={handleEditTask}
+                        onDelete={handleDeleteTask}
                       />
                     ))}
                   </div>
@@ -879,7 +904,7 @@ export default function App() {
 
           {section === "EISENHOWER" && (
             <section className="eisenhower-page" aria-label="ماتریس آیزنهاور">
-              <div className="eisenhower-intro"><div><span className="eyebrow">مدیریت اولویت‌ها</span><h2>اول مهم‌ها، بعد فوری‌ها</h2><p>فوریت بر اساس موعد امروز یا گذشته و اهمیت بر اساس اولویت ثبت‌شده محاسبه می‌شود.</p></div><span className="eisenhower-total">{new Intl.NumberFormat("fa-IR").format(eisenhowerTasks.length)} کار باز</span></div>
+              <div className="eisenhower-intro"><div><span className="eyebrow">مدیریت اولویت‌ها</span><h2>اول مهم‌ها، بعد فوری‌ها</h2><p>فوریت بر اساس موعد امروز یا گذشته و اهمیت بر اساس اولویت ثبت‌شده محاسبه می‌شود.</p></div><span className="eisenhower-total">{PERSIAN_NUMBER_FORMATTER.format(eisenhowerTasks.length)} کار باز</span></div>
               <div className="eisenhower-grid">
                 {([
                   { id: "do", title: "انجام دهید", subtitle: "مهم و فوری", tasks: eisenhowerTasks.filter((task) => task.priority === "HIGH" && task.urgent), tone: "do" },
@@ -888,8 +913,8 @@ export default function App() {
                   { id: "drop", title: "حذف یا محدود کنید", subtitle: "کم‌اهمیت و غیرفوری", tasks: eisenhowerTasks.filter((task) => task.priority !== "HIGH" && !task.urgent), tone: "drop" },
                 ] as const).map((quadrant) => (
                   <section className={"eisenhower-quadrant " + quadrant.tone} key={quadrant.id}>
-                    <header><div><h3>{quadrant.title}</h3><p>{quadrant.subtitle}</p></div><strong>{new Intl.NumberFormat("fa-IR").format(quadrant.tasks.length)}</strong></header>
-                    {quadrant.tasks.length ? <div className="task-list">{quadrant.tasks.map((task) => <TaskCard key={task.id} task={task} completed={false} blockers={unresolvedBlockers(task, dependencyTasks)} busy={actionTaskId === task.id} onToggle={(next) => void handleToggleTask(task, task.occurrenceDateKey, next)} onEdit={() => setEditorTask(task)} onDelete={() => void handleDeleteTask(task)} />)}</div> : <div className="eisenhower-empty">فعلاً کاری در این بخش نیست.</div>}
+                    <header><div><h3>{quadrant.title}</h3><p>{quadrant.subtitle}</p></div><strong>{PERSIAN_NUMBER_FORMATTER.format(quadrant.tasks.length)}</strong></header>
+                    {quadrant.tasks.length ? <div className="task-list">{quadrant.tasks.map((task) => <TaskCard key={task.id} task={task} completed={false} blockers={blockersByTaskId.get(task.id) ?? []} busy={actionTaskId === task.id} onToggle={handleToggleTask} onEdit={handleEditTask} onDelete={handleDeleteTask} />)}</div> : <div className="eisenhower-empty">فعلاً کاری در این بخش نیست.</div>}
                   </section>
                 ))}
               </div>
@@ -899,15 +924,15 @@ export default function App() {
           {section === "INSIGHTS" && (
             <div className="insights-page">
               <section className="insight-hero">
-                <div><span className="eyebrow">پیشرفت کلی</span><h2>تا اینجا {new Intl.NumberFormat("fa-IR").format(completionRate)}٪ از کارها تکمیل شده‌اند.</h2><p>این شاخص بر اساس وضعیت فعلی کارهای ثبت‌شده محاسبه می‌شود.</p></div>
-                <div className="insight-ring" style={{ "--progress": completionRate + "%" } as React.CSSProperties}><strong>{new Intl.NumberFormat("fa-IR").format(completionRate)}٪</strong></div>
+                <div><span className="eyebrow">پیشرفت کلی</span><h2>تا اینجا {PERSIAN_NUMBER_FORMATTER.format(completionRate)}٪ از کارها تکمیل شده‌اند.</h2><p>این شاخص بر اساس وضعیت فعلی کارهای ثبت‌شده محاسبه می‌شود.</p></div>
+                <div className="insight-ring" style={{ "--progress": completionRate + "%" } as React.CSSProperties}><strong>{PERSIAN_NUMBER_FORMATTER.format(completionRate)}٪</strong></div>
               </section>
               <div className="insight-grid">
                 <section className="insight-card">
                   <div className="insight-card-heading"><div><span className="eyebrow">تقسیم‌بندی</span><h2>دسته‌بندی کارها</h2></div><ClipboardList size={19} /></div>
                   {categoryStats.map((item) => (
                     <div className="metric-row" key={item.label}>
-                      <div><span>{item.label}</span><strong>{new Intl.NumberFormat("fa-IR").format(item.count)}</strong></div>
+                      <div><span>{item.label}</span><strong>{PERSIAN_NUMBER_FORMATTER.format(item.count)}</strong></div>
                       <span className="metric-track"><i style={{ width: (tasks.length ? item.count / tasks.length * 100 : 0) + "%" }} /></span>
                     </div>
                   ))}
@@ -916,31 +941,31 @@ export default function App() {
                   <div className="insight-card-heading"><div><span className="eyebrow">توزیع</span><h2>سطح اولویت</h2></div><Flag size={19} /></div>
                   {priorityStats.map((item) => (
                     <div className="metric-row" key={item.key}>
-                      <div><span>{item.label}</span><strong>{new Intl.NumberFormat("fa-IR").format(item.count)}</strong></div>
+                      <div><span>{item.label}</span><strong>{PERSIAN_NUMBER_FORMATTER.format(item.count)}</strong></div>
                       <span className={"metric-track priority-track-" + item.key.toLowerCase()}><i style={{ width: (tasks.length ? item.count / tasks.length * 100 : 0) + "%" }} /></span>
                     </div>
                   ))}
                 </section>
                 <section className="insight-card overdue-card">
                   <div className="insight-card-heading"><div><span className="eyebrow">نیازمند توجه</span><h2>موعدهای گذشته</h2></div><Clock3 size={19} /></div>
-                  <strong className="overdue-number">{new Intl.NumberFormat("fa-IR").format(overdueCount)}</strong>
+                  <strong className="overdue-number">{PERSIAN_NUMBER_FORMATTER.format(overdueCount)}</strong>
                   <p>کارهای غیرتکراری که تاریخ آن‌ها گذشته و هنوز تکمیل نشده‌اند.</p>
                   <button type="button" className="text-link" onClick={() => selectFilter("ALL")}>مشاهده همه کارها <ChevronLeft size={15} /></button>
                 </section>
                 <section className="insight-card time-comparison-card">
                   <div className="insight-card-heading"><div><span className="eyebrow">مدیریت زمان</span><h2>زمان تخمینی در برابر واقعی</h2></div><Clock3 size={19} /></div>
-                  <div className="time-comparison-values"><div><small>تخمینی</small><strong>{new Intl.NumberFormat("fa-IR").format(estimatedMinutesTotal)} <small>دقیقه</small></strong></div><div><small>ثبت‌شده واقعی</small><strong>{new Intl.NumberFormat("fa-IR").format(actualMinutesTotal)} <small>دقیقه</small></strong></div></div>
+                  <div className="time-comparison-values"><div><small>تخمینی</small><strong>{PERSIAN_NUMBER_FORMATTER.format(estimatedMinutesTotal)} <small>دقیقه</small></strong></div><div><small>ثبت‌شده واقعی</small><strong>{PERSIAN_NUMBER_FORMATTER.format(actualMinutesTotal)} <small>دقیقه</small></strong></div></div>
                   <div className="time-comparison-track"><i style={{ width: (estimatedMinutesTotal ? Math.min(100, actualMinutesTotal / estimatedMinutesTotal * 100) : 0) + "%" }} /></div>
-                  <p>{new Intl.NumberFormat("fa-IR").format(actualTrackedCount)} کار از {new Intl.NumberFormat("fa-IR").format(tasks.length)} کار دارای زمان واقعی ثبت‌شده هستند.</p>
+                  <p>{PERSIAN_NUMBER_FORMATTER.format(actualTrackedCount)} کار از {PERSIAN_NUMBER_FORMATTER.format(tasks.length)} کار دارای زمان واقعی ثبت‌شده هستند.</p>
                 </section>
                 <section className="insight-card weekly-trend-card">
                   <div className="insight-card-heading"><div><span className="eyebrow">روند هفتگی</span><h2>تکمیل کارها در ۷ روز اخیر</h2></div><BarChart3 size={19} /></div>
-                  <div className="weekly-bars">{weeklyCompletionStats.map((item) => <div className="weekly-bar-column" key={item.dateKey} title={`${item.label}: ${item.count}`}><strong>{new Intl.NumberFormat("fa-IR").format(item.count)}</strong><span className="weekly-bar-track"><i style={{ height: (item.count / weeklyCompletionMax * 100) + "%" }} /></span><small>{item.label}</small></div>)}</div>
+                  <div className="weekly-bars">{weeklyCompletionStats.map((item) => <div className="weekly-bar-column" key={item.dateKey} title={`${item.label}: ${item.count}`}><strong>{PERSIAN_NUMBER_FORMATTER.format(item.count)}</strong><span className="weekly-bar-track"><i style={{ height: (item.count / weeklyCompletionMax * 100) + "%" }} /></span><small>{item.label}</small></div>)}</div>
                 </section>
                 <section className="insight-card completion-card">
                   <div className="insight-card-heading"><div><span className="eyebrow">وضعیت امروز</span><h2>کارهای امروز</h2></div><CalendarDays size={19} /></div>
-                  <strong className="overdue-number">{new Intl.NumberFormat("fa-IR").format(todayTasks.length)}</strong>
-                  <p>{new Intl.NumberFormat("fa-IR").format(todayTasks.filter((task) => isTaskCompletedForOccurrence(task, completionStates, task.occurrenceDateKey)).length)} مورد از کارهای امروز تکمیل شده‌اند.</p>
+                  <strong className="overdue-number">{PERSIAN_NUMBER_FORMATTER.format(todayTasks.length)}</strong>
+                  <p>{PERSIAN_NUMBER_FORMATTER.format(dashboardStats.todayCompletedCount)} مورد از کارهای امروز تکمیل شده‌اند.</p>
                   <button type="button" className="text-link" onClick={() => selectFilter("TODAY")}>رفتن به برنامه امروز <ChevronLeft size={15} /></button>
                 </section>
               </div>
