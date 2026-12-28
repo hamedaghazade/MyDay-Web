@@ -873,3 +873,20 @@ svg { flex: 0 0 auto; }
 /* Connectivity, reminders and PWA */
 .notification-button.is-enabled { color: var(--accent); background: var(--accent-tint); }
 .sync-indicator:not(.is-connected) .sync-dot { background: var(--amber); }
+
+
+/* Data-backed time and weekly analytics */
+.time-comparison-values { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 18px 0 12px; }
+.time-comparison-values > div { display: grid; gap: 5px; padding: 12px; border-radius: 11px; background: var(--surface-soft); }
+.time-comparison-values small { color: var(--muted); font-size: 9px; }
+.time-comparison-values strong { color: var(--text); font-size: 19px; font-variant-numeric: tabular-nums; }
+.time-comparison-values strong small { font-size: 9px; font-weight: 500; }
+.time-comparison-track { height: 8px; overflow: hidden; border-radius: 20px; background: var(--surface-muted); }
+.time-comparison-track i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.time-comparison-card > p { margin: 10px 0 0; color: var(--muted); font-size: 9px; line-height: 1.8; }
+.weekly-bars { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); align-items: end; gap: 9px; min-height: 155px; padding-top: 15px; }
+.weekly-bar-column { display: grid; grid-template-rows: 18px 1fr 20px; justify-items: center; gap: 6px; min-width: 0; height: 145px; }
+.weekly-bar-column > strong { color: var(--muted); font-size: 9px; }
+.weekly-bar-track { display: flex; align-items: flex-end; width: min(100%,28px); height: 100%; overflow: hidden; border-radius: 7px; background: var(--surface-muted); }
+.weekly-bar-track i { display: block; width: 100%; min-height: 2px; border-radius: 7px; background: var(--accent); }
+.weekly-bar-column > small { max-width: 100%; overflow: hidden; color: var(--muted-soft); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
