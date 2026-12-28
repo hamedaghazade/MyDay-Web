@@ -6,7 +6,6 @@ import {
   deleteField,
   deleteDoc,
   doc,
-  getDoc,
   getDocs,
   query,
   serverTimestamp,
@@ -14,7 +13,6 @@ import {
   where,
   writeBatch,
   type Firestore,
-  type DocumentReference,
   type FieldValue,
 } from "firebase/firestore";
 
@@ -280,27 +278,22 @@ export async function setTaskCompleted(
   if (task.recurrence && task.recurrence !== "NONE") {
     const completionId = createTaskCompletionId(task.id, occurrenceDateKey);
     const completionRef = doc(db, "users", uid, "taskCompletions", completionId);
-    const current = await getDoc(completionRef);
-    await updateOrCreateCompletion(completionRef, current.exists(), uid, task.id, occurrenceDateKey, completed, now);
+    await updateOrCreateCompletion(completionRef, uid, task.id, occurrenceDateKey, completed, now);
     return;
   }
   await updateDoc(doc(db, "users", uid, "tasks", task.id), { completed, updatedAt: now });
 }
 async function updateOrCreateCompletion(
-  ref: DocumentReference,
-  exists: boolean,
+  ref: ReturnType<typeof doc>,
   uid: string,
   taskId: string,
   dateKey: string,
   completed: boolean,
   now: FieldValue,
 ): Promise<void> {
+  // A merge write avoids a server read, so offline completion changes can be queued.
   const batch = writeBatch(ref.firestore);
-  if (exists) {
-    batch.update(ref, { completed, updatedAt: now });
-  } else {
-    batch.set(ref, { userId: uid, taskId, dateKey, completed, updatedAt: now });
-  }
+  batch.set(ref, { userId: uid, taskId, dateKey, completed, updatedAt: now }, { merge: true });
   await batch.commit();
 }
 
