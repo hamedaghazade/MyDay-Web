@@ -149,6 +149,37 @@ export function PersonalWorkspace({
     finally { setBusyHabit(""); }
   }
 
+  async function createGoal(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!db || !newGoal.title.trim()) return;
+    setBusyGoal(true);
+    setError("");
+    try {
+      await addDoc(collection(db, "users", userId, "goals"), {
+        userId, title: newGoal.title.trim(), description: newGoal.description.trim().slice(0, 1000),
+        targetDateKey: newGoal.targetDateKey, status: "ACTIVE", colorKey: "EMERALD",
+        linkedTaskIds: newGoal.linkedTaskIds.slice(0, 20), linkedHabitIds: newGoal.linkedHabitIds.slice(0, 20),
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+      setNewGoal({ title: "", description: "", targetDateKey: today, linkedTaskIds: [], linkedHabitIds: [] });
+      setShowGoalForm(false);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "ذخیره هدف انجام نشد."); }
+    finally { setBusyGoal(false); }
+  }
+
+  async function setGoalStatus(goal: Goal, status: Goal["status"]) {
+    if (!db) return;
+    try {
+      await updateDoc(doc(db, "users", userId, "goals", goal.id), { status, updatedAt: serverTimestamp() });
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "به‌روزرسانی هدف انجام نشد."); }
+  }
+
+  async function removeGoal(goal: Goal) {
+    if (!db) return;
+    try { await deleteDoc(doc(db, "users", userId, "goals", goal.id)); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "حذف هدف انجام نشد."); }
+  }
+
   async function saveJournal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!db) return;
