@@ -73,7 +73,7 @@ export function PersonalWorkspace({
       const saved = window.localStorage.getItem("myday-personal-card-order");
       const parsed = saved ? JSON.parse(saved) as string[] : [];
       return [...parsed.filter((id) => ["today", "goals", "habits", "journal", "year"].includes(id)), ...["today", "goals", "habits", "journal", "year"].filter((id) => !parsed.includes(id))];
-    } catch { return ["today", "habits", "journal", "year"]; }
+    } catch { return ["today", "goals", "habits", "journal", "year"]; }
   });
 
   useEffect(() => {
@@ -219,6 +219,32 @@ export function PersonalWorkspace({
           {todayTasks.slice(0, 5).map((task) => <button key={task.id} type="button" onClick={() => onEditTask(task)}><span>{task.title}</span><small>{formatJalaliDate(task.dateKey, { day: "numeric", month: "short" })}</small></button>)}
           {!todayTasks.length && <p>برای امروز کاری برنامه‌ریزی نشده است.</p>}
         </div>
+      </section>
+    ),
+    goals: (
+      <section className="personal-panel" key="goals">
+        <header className="personal-panel-heading"><div><span className="eyebrow">چشم‌انداز و پیشرفت</span><h2>اهداف من</h2></div><button type="button" className="secondary-button" onClick={() => setShowGoalForm((value) => !value)}><Plus size={15}/> هدف جدید</button></header>
+        {showGoalForm && <form className="personal-goal-form" onSubmit={(event) => void createGoal(event)}>
+          <input value={newGoal.title} onChange={(event) => setNewGoal((v) => ({ ...v, title: event.target.value }))} maxLength={80} placeholder="عنوان هدف" required/>
+          <textarea value={newGoal.description} onChange={(event) => setNewGoal((v) => ({ ...v, description: event.target.value }))} maxLength={1000} rows={2} placeholder="توضیحات کوتاه"/>
+          <label className="field"><span>تاریخ هدف</span><input type="date" value={newGoal.targetDateKey} onChange={(event) => setNewGoal((v) => ({ ...v, targetDateKey: event.target.value }))} required/></label>
+          <div className="goal-link-picker"><strong>کارهای مرتبط</strong>{tasks.slice(0, 30).map((task) => <label key={task.id}><input type="checkbox" checked={newGoal.linkedTaskIds.includes(task.id)} onChange={(event) => setNewGoal((v) => ({ ...v, linkedTaskIds: event.target.checked ? [...v.linkedTaskIds, task.id].slice(0,20) : v.linkedTaskIds.filter((id) => id !== task.id) }))}/>{task.title}</label>)}</div>
+          <div className="goal-link-picker"><strong>عادت‌های مرتبط</strong>{activeHabits.map((habit) => <label key={habit.id}><input type="checkbox" checked={newGoal.linkedHabitIds.includes(habit.id)} onChange={(event) => setNewGoal((v) => ({ ...v, linkedHabitIds: event.target.checked ? [...v.linkedHabitIds, habit.id].slice(0,20) : v.linkedHabitIds.filter((id) => id !== habit.id) }))}/>{habit.title}</label>)}</div>
+          <button className="primary-button" disabled={busyGoal}>{busyGoal ? "در حال ذخیره…" : "ذخیره هدف"}</button>
+        </form>}
+        <div className="personal-goal-list">{goals.map((goal) => {
+          const linkedTasks = tasks.filter((task) => goal.linkedTaskIds.includes(task.id));
+          const doneTasks = linkedTasks.filter((task) => task.completed).length;
+          const doneHabits = goal.linkedHabitIds.filter((id) => logs[id + "_" + today]).length;
+          const total = goal.linkedTaskIds.length + goal.linkedHabitIds.length;
+          const progress = total ? Math.round(((doneTasks + doneHabits) / total) * 100) : 0;
+          return <article className="personal-goal-row" key={goal.id}>
+            <div className="personal-goal-top"><strong>{goal.title}</strong><span>{formatJalaliDate(goal.targetDateKey, { day: "numeric", month: "short" })}</span></div>
+            {goal.description && <p>{goal.description}</p>}
+            {total > 0 ? <><div className="goal-progress-track"><i style={{ width: progress + "%" }}/></div><small>{fa.format(progress)}٪ پیشرفت بر اساس کارها و عادت‌های مرتبط</small></> : <small>برای محاسبه پیشرفت، کارها یا عادت‌های مرتبط را انتخاب کنید.</small>}
+            <div className="personal-goal-actions"><select aria-label="وضعیت هدف" value={goal.status} onChange={(event) => void setGoalStatus(goal, event.target.value as Goal["status"])}><option value="ACTIVE">فعال</option><option value="PAUSED">متوقف</option><option value="COMPLETED">تکمیل‌شده</option></select><button type="button" onClick={() => void removeGoal(goal)}>حذف</button></div>
+          </article>;
+        })}{!goals.length && <p className="personal-empty">هنوز هدفی ثبت نشده است.</p>}</div>
       </section>
     ),
     habits: (
