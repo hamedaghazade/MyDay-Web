@@ -21,6 +21,7 @@ type Habit = {
 };
 type HabitLog = { habitId: string; dateKey: string; completed: boolean };
 type JournalEntry = { moodLevel: number; note: string; gratitude: string };
+type Goal = { id: string; userId: string; title: string; description: string; targetDateKey: string; status: "ACTIVE" | "PAUSED" | "COMPLETED"; colorKey: string; linkedTaskIds: string[]; linkedHabitIds: string[] };
 
 const fa = new Intl.NumberFormat("fa-IR");
 const moodOptions = [
@@ -53,6 +54,10 @@ export function PersonalWorkspace({
   onEditTask: (task: TaskRecord) => void;
 }) {
   const [habits, setHabits] = useState<Habit[]>([]);
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [newGoal, setNewGoal] = useState({ title: "", description: "", targetDateKey: today, linkedTaskIds: [] as string[], linkedHabitIds: [] as string[] });
+  const [showGoalForm, setShowGoalForm] = useState(false);
+  const [busyGoal, setBusyGoal] = useState(false);
   const [logs, setLogs] = useState<Record<string, boolean>>({});
   const [journal, setJournal] = useState<JournalEntry>({ moodLevel: 3, note: "", gratitude: "" });
   const [journalExists, setJournalExists] = useState(false);
@@ -66,7 +71,8 @@ export function PersonalWorkspace({
   const [cardOrder, setCardOrder] = useState<string[]>(() => {
     try {
       const saved = window.localStorage.getItem("myday-personal-card-order");
-      return saved ? JSON.parse(saved) as string[] : ["today", "habits", "journal", "year"];
+      const parsed = saved ? JSON.parse(saved) as string[] : [];
+      return [...parsed.filter((id) => ["today", "goals", "habits", "journal", "year"].includes(id)), ...["today", "goals", "habits", "journal", "year"].filter((id) => !parsed.includes(id))];
     } catch { return ["today", "habits", "journal", "year"]; }
   });
 
@@ -75,13 +81,16 @@ export function PersonalWorkspace({
     const stopHabits = onSnapshot(collection(db, "users", userId, "habits"), (snapshot) => {
       setHabits(snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as Habit)));
     }, (cause) => setError(cause.message));
+    const stopGoals = onSnapshot(collection(db, "users", userId, "goals"), (snapshot) => {
+      setGoals(snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as Goal)));
+    }, (cause) => setError(cause.message));
     const stopLogs = onSnapshot(collection(db, "users", userId, "habitLogs"), (snapshot) => {
       setLogs(Object.fromEntries(snapshot.docs.map((item) => {
         const value = item.data() as HabitLog;
         return [`${value.habitId}_${value.dateKey}`, value.completed === true];
       })));
     }, (cause) => setError(cause.message));
-    return () => { stopHabits(); stopLogs(); };
+    return () => { stopHabits(); stopGoals(); stopLogs(); };
   }, [userId]);
 
   useEffect(() => {
