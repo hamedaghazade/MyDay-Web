@@ -39,7 +39,7 @@ Workflow برای ساخت برنامه به این GitHub Actions Repository Se
 ## توسعه
 
 ```bash
-npm ci
+npm install
 npm run dev
 npm test
 npm run build
