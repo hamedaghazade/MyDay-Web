@@ -1,10 +1,11 @@
 import { createTaskCompletionId } from "./taskCompletionId.mjs";
 import { nextDateAfterCompletion } from "./recurrence.mjs";
+import { buildRecurrenceDetailsFields } from "./recurrenceDetails.mjs";
 import {
   collection,
   deleteField,
+  deleteDoc,
   doc,
-  getDoc,
   getDocs,
   query,
   serverTimestamp,
@@ -12,7 +13,6 @@ import {
   where,
   writeBatch,
   type Firestore,
-  type DocumentReference,
   type FieldValue,
 } from "firebase/firestore";
 
@@ -41,6 +41,14 @@ export type TaskDraft = {
   tags: string[];
   subtasks: Subtask[];
   blockedBy: string[];
+  recurrence?: string;
+  recurrenceMode?: string | null;
+  recurrenceInterval?: number;
+  recurrenceWeekDays?: number[];
+  recurrenceMonthlyDay?: number | null;
+  recurrenceMonthlyLastWeekday?: number | null;
+  recurrenceEndDateKey?: string | null;
+  recurrenceMaxCount?: number | null;
 };
 
 export type TaskRecord = TaskDraft & {
@@ -88,6 +96,19 @@ function assertTaskDraft(draft: TaskDraft): void {
   if (draft.blockedBy.length > 10 || draft.blockedBy.some((id) => !id.trim())) {
     throw new Error("حداکثر ۱۰ پیش‌نیاز معتبر مجاز است.");
   }
+  const recurrence = draft.recurrence ?? "NONE";
+  const recurrenceTypes = ["NONE", "DAILY", "WEEKDAYS", "WEEKLY", "CUSTOM_DAYS", "INTERVAL_DAYS", "INTERVAL_WEEKS", "MONTHLY_DAY", "MONTHLY_LAST_WEEKDAY", "YEARLY"];
+  if (!recurrenceTypes.includes(recurrence)) throw new Error("الگوی تکرار معتبر نیست.");
+  if (recurrence !== "NONE") {
+    if (draft.recurrenceMode && !["FIXED", "AFTER_COMPLETION"].includes(draft.recurrenceMode)) throw new Error("روش تکرار معتبر نیست.");
+    if (!Number.isInteger(draft.recurrenceInterval ?? 1) || (draft.recurrenceInterval ?? 1) < 1 || (draft.recurrenceInterval ?? 1) > 365) throw new Error("فاصله تکرار باید بین ۱ تا ۳۶۵ باشد.");
+    if ((draft.recurrenceWeekDays ?? []).some((day) => !Number.isInteger(day) || day < 0 || day > 6)) throw new Error("روزهای هفته برای تکرار معتبر نیستند.");
+    if (["CUSTOM_DAYS", "INTERVAL_WEEKS"].includes(recurrence) && !(draft.recurrenceWeekDays?.length)) throw new Error("حداقل یک روز هفته را برای تکرار انتخاب کنید.");
+    if (draft.recurrenceEndDateKey && (!/^\d{4}-\d{2}-\d{2}$/.test(draft.recurrenceEndDateKey) || draft.recurrenceEndDateKey < draft.dateKey)) throw new Error("تاریخ پایان تکرار نمی‌تواند قبل از تاریخ شروع باشد.");
+    if (draft.recurrenceMaxCount != null && (!Number.isInteger(draft.recurrenceMaxCount) || draft.recurrenceMaxCount < 1 || draft.recurrenceMaxCount > 999)) throw new Error("تعداد دفعات تکرار باید بین ۱ تا ۹۹۹ باشد.");
+    if (recurrence === "MONTHLY_DAY" && (!Number.isInteger(draft.recurrenceMonthlyDay) || (draft.recurrenceMonthlyDay ?? 0) < 1 || (draft.recurrenceMonthlyDay ?? 0) > 31)) throw new Error("روز ماه برای تکرار معتبر نیست.");
+    if (recurrence === "MONTHLY_LAST_WEEKDAY" && (!Number.isInteger(draft.recurrenceMonthlyLastWeekday) || (draft.recurrenceMonthlyLastWeekday ?? -1) < 0 || (draft.recurrenceMonthlyLastWeekday ?? 7) > 6)) throw new Error("روز هفته برای تکرار ماهانه معتبر نیست.");
+  }
 }
 
 function taskCollection(db: Firestore, uid: string) {
@@ -124,44 +145,97 @@ export async function saveTask(
   if (draft.startMinute !== undefined) core.startMinute = draft.startMinute;
   if (draft.actualMinutes !== undefined) core.actualMinutes = draft.actualMinutes;
 
-  const batch = writeBatch(db);
+  const recurrence = draft.recurrence ?? "NONE";
+  const shouldWriteDetails = !!taskId || draft.tags.length > 0 || recurrence !== "NONE";
+  const recurrenceFields = buildRecurrenceDetailsFields(draft);
+  const detailsPatch: Record<string, unknown> = {
+    userId: uid,
+    updatedAt: now,
+    ...(taskId || draft.tags.length > 0 ? { tags: [...new Set(draft.tags.map((tag) => tag.trim()))] } : {}),
+    ...recurrenceFields,
+  };
+
+  // Clear stale optional fields when an existing task changes recurrence pattern.
+  // Firestore rules reject null for typed optional recurrence fields; delete absent keys instead.
+  if (taskId) {
+    for (const field of [
+      "recurrenceWeekDays",
+      "recurrenceMonthlyDay",
+      "recurrenceMonthlyLastWeekday",
+      "recurrenceEndDateKey",
+      "recurrenceMaxCount",
+    ]) {
+      if (!(field in recurrenceFields)) detailsPatch[field] = deleteField();
+    }
+    if (recurrence === "NONE") {
+      detailsPatch.recurrenceMode = deleteField();
+      detailsPatch.recurrenceInterval = deleteField();
+    }
+  }
+
+  const writeSubtasks = !!taskId || draft.subtasks.length > 0;
+  const subtasksPayload = {
+    userId: uid,
+    subtasks: draft.subtasks.map((item) => ({
+      id: item.id,
+      title: item.title.trim(),
+      done: item.done,
+    })),
+    updatedAt: now,
+  };
 
   if (taskId) {
-    // Update only fields owned by this editor; unknown Android fields remain untouched.
+    // Existing task and its detail documents are updated atomically.
+    const batch = writeBatch(db);
     const patch: Record<string, unknown> = { ...core };
     if (draft.startMinute === undefined) patch.startMinute = deleteField();
     if (draft.actualMinutes === undefined) patch.actualMinutes = deleteField();
     batch.update(taskRef, patch);
-  } else {
-    batch.set(taskRef, {
-      userId: uid,
-      ...core,
-      createdAt: now,
-    });
+    if (shouldWriteDetails) batch.set(detailsRef, detailsPatch, { merge: true });
+    if (writeSubtasks) batch.set(subtasksRef, subtasksPayload, { merge: true });
+    await batch.commit();
+    return taskRef.id;
   }
 
-  if (taskId || draft.tags.length > 0) {
-    const detailsPatch: Record<string, unknown> = {
-      userId: uid,
-      updatedAt: now,
-      tags: [...new Set(draft.tags.map((tag) => tag.trim()))],
-    };
-    batch.set(detailsRef, detailsPatch, { merge: true });
-  }
+  // Create the parent task first. Some deployed rule revisions require the
+  // parent document to exist (rather than only existAfter) when creating
+  // taskDetails/taskSubtasks. Auxiliary writes still use one atomic batch.
+  const parentBatch = writeBatch(db);
+  parentBatch.set(taskRef, {
+    userId: uid,
+    ...core,
+    createdAt: now,
+  });
+  await parentBatch.commit();
 
-  if (taskId || draft.subtasks.length > 0) {
-    batch.set(subtasksRef, {
-      userId: uid,
-      subtasks: draft.subtasks.map((item) => ({
-        id: item.id,
-        title: item.title.trim(),
-        done: item.done,
-      })),
-      updatedAt: now,
-    }, { merge: true });
+  if (shouldWriteDetails || writeSubtasks) {
+    const auxiliaryBatch = writeBatch(db);
+    if (shouldWriteDetails) auxiliaryBatch.set(detailsRef, detailsPatch, { merge: true });
+    if (writeSubtasks) auxiliaryBatch.set(subtasksRef, subtasksPayload, { merge: true });
+    try {
+      await auxiliaryBatch.commit();
+    } catch (error) {
+      // Avoid leaving a partially-created task when its recurrence metadata is rejected.
+      try {
+        await deleteDoc(taskRef);
+      } catch (rollbackError) {
+        console.error("[MyDay] task creation rollback failed", {
+          taskPath: taskRef.path,
+          rollbackError,
+        });
+      }
+      console.error("[MyDay] task auxiliary write rejected", {
+        taskPath: taskRef.path,
+        detailsPath: shouldWriteDetails ? detailsRef.path : null,
+        subtasksPath: writeSubtasks ? subtasksRef.path : null,
+        recurrence,
+        recurrenceFields,
+        errorCode: (error as { code?: string })?.code,
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
   }
-
-  await batch.commit();
   return taskRef.id;
 }
 
@@ -204,27 +278,22 @@ export async function setTaskCompleted(
   if (task.recurrence && task.recurrence !== "NONE") {
     const completionId = createTaskCompletionId(task.id, occurrenceDateKey);
     const completionRef = doc(db, "users", uid, "taskCompletions", completionId);
-    const current = await getDoc(completionRef);
-    await updateOrCreateCompletion(completionRef, current.exists(), uid, task.id, occurrenceDateKey, completed, now);
+    await updateOrCreateCompletion(completionRef, uid, task.id, occurrenceDateKey, completed, now);
     return;
   }
   await updateDoc(doc(db, "users", uid, "tasks", task.id), { completed, updatedAt: now });
 }
 async function updateOrCreateCompletion(
-  ref: DocumentReference,
-  exists: boolean,
+  ref: ReturnType<typeof doc>,
   uid: string,
   taskId: string,
   dateKey: string,
   completed: boolean,
   now: FieldValue,
 ): Promise<void> {
+  // A merge write avoids a server read, so offline completion changes can be queued.
   const batch = writeBatch(ref.firestore);
-  if (exists) {
-    batch.update(ref, { completed, updatedAt: now });
-  } else {
-    batch.set(ref, { userId: uid, taskId, dateKey, completed, updatedAt: now });
-  }
+  batch.set(ref, { userId: uid, taskId, dateKey, completed, updatedAt: now }, { merge: true });
   await batch.commit();
 }
 

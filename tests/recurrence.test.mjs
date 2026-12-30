@@ -17,7 +17,9 @@ test("monthly day recurrence uses Persian calendar fields",()=>{
 });
 test("end date and max count stop occurrences",()=>{
  assert.equal(matchesRecurrence({dateKey:"2026-12-20",recurrence:"DAILY",recurrenceEndDateKey:"2026-12-25"},"2026-12-26"),false);
- assert.equal(matchesRecurrence({dateKey:"2026-12-20",recurrence:"DAILY",recurrenceMaxCount:2,recurrenceCompletedCount:2},"2026-12-21"),false);
+ const limited={dateKey:"2026-12-20",recurrence:"DAILY",recurrenceMaxCount:2,recurrenceCompletedCount:2};
+ assert.equal(matchesRecurrence(limited,"2026-12-21"),true);
+ assert.equal(matchesRecurrence(limited,"2026-12-22"),false);
 });
 test("finds the next uncompleted due occurrence",()=>{
  assert.equal(nextOccurrenceDateKey({dateKey:"2026-12-27",recurrence:"DAILY"},"2026-12-28"),"2026-12-28");

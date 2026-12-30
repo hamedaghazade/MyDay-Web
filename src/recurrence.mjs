@@ -39,6 +39,51 @@ function isJalaliLeapYear(year) {
 }
 function jalaliMonthLength(year,month) { return month>=1&&month<=6?31:month>=7&&month<=11?30:month===12?(isJalaliLeapYear(year)?30:29):30; }
 function validWeekdays(rule) { return [...new Set((rule.recurrenceWeekDays??[]).filter(n=>Number.isInteger(n)&&n>=0&&n<=6))]; }
+function countSelectedDaysAfterStart(startWeekday,diff,allowed) {
+ const fullWeeks=Math.floor(diff/7),remaining=diff%7;
+ let count=1+fullWeeks*allowed.length;
+ for(let offset=1;offset<=remaining;offset++)if(allowed.includes((startWeekday+offset)%7))count++;
+ return count;
+}
+function countIntervalWeekOccurrences(rule,targetDateKey,interval,allowed) {
+ const startWeekday=weekday(rule.dateKey);
+ const targetWeek=Math.floor(daysBetween(weekStart(rule.dateKey),weekStart(targetDateKey))/7);
+ if(targetWeek===0)return 1+allowed.filter(day=>day>startWeekday&&day<=weekday(targetDateKey)).length;
+ const firstWeekRemainder=allowed.filter(day=>day>startWeekday).length;
+ const completeActiveWeeks=Math.floor((targetWeek-1)/interval);
+ const targetWeekOccurrences=targetWeek%interval===0?allowed.filter(day=>day<=weekday(targetDateKey)).length:0;
+ return 1+firstWeekRemainder+completeActiveWeeks*allowed.length+targetWeekOccurrences;
+}
+function isWithinOccurrenceLimit(rule,targetDateKey,workDaysMode) {
+ const limit=rule.recurrenceMaxCount;
+ if(limit==null||(rule.recurrenceMode??"FIXED")==="AFTER_COMPLETION")return true;
+ const diff=daysBetween(rule.dateKey,targetDateKey);
+ const interval=Math.max(1,Math.trunc(rule.recurrenceInterval??1));
+ if(["DAILY","INTERVAL_DAYS"].includes(rule.recurrence))return Math.floor(diff/interval)+1<=limit;
+ if(rule.recurrence==="WEEKLY")return Math.floor(diff/(7*interval))+1<=limit;
+ if(["MONTHLY_DAY","MONTHLY_LAST_WEEKDAY"].includes(rule.recurrence)) {
+  const start=jalaliParts(rule.dateKey),target=jalaliParts(targetDateKey);
+  return Math.floor(((target.year-start.year)*12+target.month-start.month)/interval)+1<=limit;
+ }
+ if(rule.recurrence==="YEARLY") {
+  const start=jalaliParts(rule.dateKey),target=jalaliParts(targetDateKey);
+  return Math.floor((target.year-start.year)/interval)+1<=limit;
+ }
+ const startWeekday=weekday(rule.dateKey);
+ if(rule.recurrence==="WEEKDAYS") {
+  const allowed=Array.from({length:workDaysMode==="SAT_TO_WED"?5:6},(_,day)=>day);
+  return countSelectedDaysAfterStart(startWeekday,diff,allowed)<=limit;
+ }
+ if(rule.recurrence==="CUSTOM_DAYS") {
+  const allowed=validWeekdays(rule);
+  return countSelectedDaysAfterStart(startWeekday,diff,allowed.length?allowed:[startWeekday])<=limit;
+ }
+ if(rule.recurrence==="INTERVAL_WEEKS") {
+  const allowed=validWeekdays(rule);
+  return countIntervalWeekOccurrences(rule,targetDateKey,interval,allowed.length?allowed:[startWeekday])<=limit;
+ }
+ return true;
+}
 function weekStart(key) { return addDays(key,-weekday(key)); }
 function shiftJalaliMonth(year,month,delta) { const total=year*12+(month-1)+delta;return {year:Math.floor(total/12),month:((total%12)+12)%12+1}; }
 function jalaliKey(year,month,day) { const g=jalaliToGregorian(year,month,day);return `${String(g.year).padStart(4,"0")}-${String(g.month).padStart(2,"0")}-${String(g.day).padStart(2,"0")}`; }
@@ -48,7 +93,7 @@ export function matchesRecurrence(rule,targetDateKey,workDaysMode="SAT_TO_THU") 
  if((rule.recurrenceMode??"FIXED")==="AFTER_COMPLETION")return rule.dateKey===targetDateKey;
  if(targetDateKey<rule.dateKey)return false;
  if(rule.recurrenceEndDateKey&&targetDateKey>rule.recurrenceEndDateKey)return false;
- if(rule.recurrenceMaxCount!=null&&(rule.recurrenceCompletedCount??0)>=rule.recurrenceMaxCount)return false;
+ if(!isWithinOccurrenceLimit(rule,targetDateKey,workDaysMode))return false;
  if(targetDateKey===rule.dateKey)return true;
  const interval=Math.max(1,Math.trunc(rule.recurrenceInterval??1)),diff=daysBetween(rule.dateKey,targetDateKey),wd=weekday(targetDateKey);
  const originWeekday=weekday(rule.dateKey);

@@ -11,6 +11,7 @@ on:
       - web/recurrence-dependencies-responsive
       - web/fix-workdays-preference-parity
       - web/report-npm-audit-findings
+      - ui/full-web-design-system
     types:
       - opened
       - synchronize
@@ -28,7 +29,7 @@ concurrency:
 jobs:
   preview:
     # Only deploy the application PR, not the PR that introduces this workflow.
-    if: contains(fromJSON('["web/bootstrap-vite-firebase","web/task-management-crud","web/fix-recurring-completion-date","web/recurrence-dependencies-responsive","web/fix-workdays-preference-parity","web/fix-after-completion-ui-state","web/upgrade-firebase-sdk-13"]'), github.event.pull_request.head.ref)
+    if: contains(fromJSON('["web/bootstrap-vite-firebase","web/task-management-crud","web/fix-recurring-completion-date","web/recurrence-dependencies-responsive","web/fix-workdays-preference-parity","web/fix-after-completion-ui-state","web/upgrade-firebase-sdk-13","ui/full-web-design-system","fix/web-completion-history-date-key"]'), github.event.pull_request.head.ref)
     runs-on: ubuntu-latest
     env:
       VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
@@ -43,7 +44,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - name: Install dependencies
         run: npm install
       - name: Build web app
