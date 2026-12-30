@@ -722,7 +722,7 @@ svg { flex: 0 0 auto; }
 .eisenhower-quadrant .task-list { padding: 8px; }
 .eisenhower-empty { padding: 28px 14px; color: var(--muted-soft); font-size: 10px; text-align: center; }
 @media (max-width: 700px) {
-  .mobile-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .mobile-nav { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .eisenhower-grid { grid-template-columns: 1fr; gap: 10px; }
   .eisenhower-intro { align-items: flex-start; flex-direction: column; }
   .palette-picker { margin-bottom: 6px; }
