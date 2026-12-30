@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
-  addDoc, collection, doc, onSnapshot, serverTimestamp, setDoc, updateDoc,
+  addDoc, collection, doc, onSnapshot, serverTimestamp, setDoc,
   type Firestore,
 } from "firebase/firestore";
 import { db } from "../firebase";
 import type { TaskRecord } from "../taskService";
 import { formatJalaliDate } from "../jalaliCalendar.mjs";
+import { matchesRecurrence } from "../recurrence.mjs";
 import { ArrowDown, ArrowUp, BookOpen, Check, Circle, Heart, Plus, Save, Sparkles } from "lucide-react";
 
 type Habit = {
@@ -45,11 +46,12 @@ function getYearDays(year: number): string[] {
 }
 
 export function PersonalWorkspace({
-  userId, today, tasks, onEditTask,
+  userId, today, tasks, workDaysMode, onEditTask,
 }: {
   userId: string;
   today: string;
   tasks: TaskRecord[];
+  workDaysMode: "SAT_TO_THU" | "SAT_TO_WED";
   onEditTask: (task: TaskRecord) => void;
 }) {
   const [habits, setHabits] = useState<Habit[]>([]);
@@ -100,11 +102,10 @@ export function PersonalWorkspace({
 
   const todayTasks = useMemo(() => tasks.filter((task) => {
     const recurring = !!task.recurrence && task.recurrence !== "NONE";
-    return recurring ? task.dateKey <= today : task.dateKey === today;
-  }), [tasks, today]);
+    return recurring ? matchesRecurrence(task, today, workDaysMode) : task.dateKey === today;
+  }), [tasks, today, workDaysMode]);
   const todayDone = habits.filter((habit) => logs[`${habit.id}_${today}`]).length;
   const yearDays = useMemo(() => getYearDays(year), [year]);
-  const activeHabitIds = useMemo(() => new Set(habits.map((habit) => habit.id)), [habits]);
   const yearActivity = useMemo(() => Object.fromEntries(yearDays.map((key) => [
     key, habits.filter((habit) => logs[`${habit.id}_${key}`]).length,
   ])), [yearDays, habits, logs]);
@@ -166,7 +167,7 @@ export function PersonalWorkspace({
     window.localStorage.setItem("myday-personal-card-order", JSON.stringify(next));
   }
 
-  const cards: Record<string, React.ReactNode> = {
+  const cards: Record<string, ReactNode> = {
     today: (
       <section className="personal-panel personal-today" key="today">
         <header className="personal-panel-heading"><div><span className="eyebrow">نمای روزانه</span><h2>امروز در یک نگاه</h2></div><span className="personal-date">{formatJalaliDate(today, { weekday: "long", day: "numeric", month: "long" })}</span></header>
@@ -218,7 +219,7 @@ export function PersonalWorkspace({
       <header className="dashboard-heading personal-heading"><div><span className="eyebrow">سلامت برنامه‌ریزی و استمرار</span><h1>روزت را یکپارچه ببین.</h1><p>کارها، عادت‌ها و حال‌وهوای روزانه در یک فضای مشترک.</p></div><span className="personal-heading-icon"><Heart size={22}/></span></header>
       <div className="personal-layout-tools"><span>چیدمان کارت‌ها</span><small>ترتیب نمایش در همین مرورگر ذخیره می‌شود.</small></div>
       {error && <div className="inline-error" role="alert">{error}</div>}
-      {cardOrder.filter((id) => activeHabitIds.size >= 0 && cards[id]).map((id) => <div className="personal-card-wrap" key={id}><div className="personal-card-order"><button type="button" onClick={() => moveCard(id, -1)} aria-label="انتقال کارت به بالا" disabled={cardOrder.indexOf(id) === 0}><ArrowUp size={13}/></button><button type="button" onClick={() => moveCard(id, 1)} aria-label="انتقال کارت به پایین" disabled={cardOrder.indexOf(id) === cardOrder.length - 1}><ArrowDown size={13}/></button></div>{cards[id]}</div>)}
+      {cardOrder.filter((id) => cards[id]).map((id) => <div className="personal-card-wrap" key={id}><div className="personal-card-order"><button type="button" onClick={() => moveCard(id, -1)} aria-label="انتقال کارت به بالا" disabled={cardOrder.indexOf(id) === 0}><ArrowUp size={13}/></button><button type="button" onClick={() => moveCard(id, 1)} aria-label="انتقال کارت به پایین" disabled={cardOrder.indexOf(id) === cardOrder.length - 1}><ArrowDown size={13}/></button></div>{cards[id]}</div>)}
     </div>
   );
 }
