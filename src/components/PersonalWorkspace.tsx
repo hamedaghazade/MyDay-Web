@@ -74,7 +74,7 @@ export function PersonalWorkspace({
   useEffect(() => {
     if (!db) return;
     const stopHabits = onSnapshot(collection(db, "users", userId, "habits"), (snapshot) => {
-      setHabits(snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as Habit)).filter((item) => !item.archived));
+      setHabits(snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as Habit)));
     }, (cause) => setError(cause.message));
     const stopLogs = onSnapshot(collection(db, "users", userId, "habitLogs"), (snapshot) => {
       setLogs(Object.fromEntries(snapshot.docs.map((item) => {
@@ -103,7 +103,8 @@ export function PersonalWorkspace({
     const recurring = !!task.recurrence && task.recurrence !== "NONE";
     return recurring ? matchesRecurrence(task, today, workDaysMode) : task.dateKey === today;
   }), [tasks, today, workDaysMode]);
-  const todayDone = habits.filter((habit) => logs[`${habit.id}_${today}`]).length;
+  const activeHabits = useMemo(() => habits.filter((habit) => !habit.archived), [habits]);
+  const todayDone = activeHabits.filter((habit) => logs[`${habit.id}_${today}`]).length;
   const yearDays = useMemo(() => getYearDays(year), [year]);
   const yearActivity = useMemo(() => Object.fromEntries(yearDays.map((key) => [
     key, habits.filter((habit) => logs[`${habit.id}_${key}`]).length,
@@ -172,8 +173,8 @@ export function PersonalWorkspace({
         <header className="personal-panel-heading"><div><span className="eyebrow">نمای روزانه</span><h2>امروز در یک نگاه</h2></div><span className="personal-date">{formatJalaliDate(today, { weekday: "long", day: "numeric", month: "long" })}</span></header>
         <div className="personal-summary-grid">
           <div><strong>{fa.format(todayTasks.length)}</strong><span>کار برنامه‌ریزی‌شده</span></div>
-          <div><strong>{fa.format(todayDone)} / {fa.format(habits.length)}</strong><span>عادت انجام‌شده</span></div>
-          <div><strong>{fa.format(Math.max(0, habits.length - todayDone))}</strong><span>عادت باقی‌مانده</span></div>
+          <div><strong>{fa.format(todayDone)} / {fa.format(activeHabits.length)}</strong><span>عادت انجام‌شده</span></div>
+          <div><strong>{fa.format(Math.max(0, activeHabits.length - todayDone))}</strong><span>عادت باقی‌مانده</span></div>
         </div>
         <div className="personal-today-list">
           {todayTasks.slice(0, 5).map((task) => <button key={task.id} type="button" onClick={() => onEditTask(task)}><span>{task.title}</span><small>{formatJalaliDate(task.dateKey, { day: "numeric", month: "short" })}</small></button>)}
@@ -186,7 +187,7 @@ export function PersonalWorkspace({
         <header className="personal-panel-heading"><div><span className="eyebrow">استمرار و روتین</span><h2>عادت‌های امروز</h2></div><button type="button" className="secondary-button" onClick={() => setShowHabitForm((value) => !value)}><Plus size={15}/> عادت جدید</button></header>
         {showHabitForm && <form className="personal-inline-form" onSubmit={(event) => void createHabit(event)}><input value={newHabit} onChange={(event) => setNewHabit(event.target.value)} maxLength={80} placeholder="عنوان عادت جدید" aria-label="عنوان عادت جدید" required/><button className="primary-button" disabled={busyHabit === "new"}>افزودن</button></form>}
         <div className="personal-habit-list">
-          {habits.map((habit) => <div className="personal-habit-row" key={habit.id}><span className="personal-habit-icon"><Sparkles size={17}/></span><div className="personal-habit-copy"><strong>{habit.title}</strong><small>هدف هفتگی: {fa.format(habit.targetPerWeek)} روز</small></div><button type="button" className={logs[`${habit.id}_${today}`] ? "habit-check is-done" : "habit-check"} disabled={busyHabit === habit.id} onClick={() => void toggleHabit(habit)} aria-pressed={!!logs[`${habit.id}_${today}`]} aria-label={`تغییر وضعیت عادت ${habit.title}`}>{logs[`${habit.id}_${today}`] ? <Check size={17}/> : <Circle size={17}/>}</button></div>)}
+          {activeHabits.map((habit) => <div className="personal-habit-row" key={habit.id}><span className="personal-habit-icon"><Sparkles size={17}/></span><div className="personal-habit-copy"><strong>{habit.title}</strong><small>هدف هفتگی: {fa.format(habit.targetPerWeek)} روز</small></div><button type="button" className={logs[`${habit.id}_${today}`] ? "habit-check is-done" : "habit-check"} disabled={busyHabit === habit.id} onClick={() => void toggleHabit(habit)} aria-pressed={!!logs[`${habit.id}_${today}`]} aria-label={`تغییر وضعیت عادت ${habit.title}`}>{logs[`${habit.id}_${today}`] ? <Check size={17}/> : <Circle size={17}/>}</button></div>)}
           {!habits.length && <p className="personal-empty">هنوز عادتی ثبت نشده است. اولین عادت کوچک و قابل‌اندازه‌گیری خود را اضافه کنید.</p>}
         </div>
       </section>
