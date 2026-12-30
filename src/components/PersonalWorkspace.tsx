@@ -174,7 +174,7 @@ export function PersonalWorkspace({
         <div className="personal-summary-grid">
           <div><strong>{fa.format(todayTasks.length)}</strong><span>کار برنامه‌ریزی‌شده</span></div>
           <div><strong>{fa.format(todayDone)} / {fa.format(habits.length)}</strong><span>عادت انجام‌شده</span></div>
-          <div><strong>{fa.format(todayTasks.filter((task) => task.completed).length)}</strong><span>کار تکمیل‌شده</span></div>
+          <div><strong>{fa.format(Math.max(0, habits.length - todayDone))}</strong><span>عادت باقی‌مانده</span></div>
         </div>
         <div className="personal-today-list">
           {todayTasks.slice(0, 5).map((task) => <button key={task.id} type="button" onClick={() => onEditTask(task)}><span>{task.title}</span><small>{formatJalaliDate(task.dateKey, { day: "numeric", month: "short" })}</small></button>)}
