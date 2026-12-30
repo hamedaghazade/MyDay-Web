@@ -1,0 +1,224 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  addDoc, collection, doc, onSnapshot, serverTimestamp, setDoc, updateDoc,
+  type Firestore,
+} from "firebase/firestore";
+import { db } from "../firebase";
+import type { TaskRecord } from "../taskService";
+import { formatJalaliDate } from "../jalaliCalendar.mjs";
+import { ArrowDown, ArrowUp, BookOpen, Check, Circle, Heart, Plus, Save, Sparkles } from "lucide-react";
+
+type Habit = {
+  id: string;
+  userId: string;
+  title: string;
+  iconKey: string;
+  colorKey: string;
+  targetPerWeek: number;
+  archived: boolean;
+  cadenceType?: "DAILY" | "WEEKDAYS" | "TIMES_PER_WEEK";
+  note?: string;
+};
+type HabitLog = { habitId: string; dateKey: string; completed: boolean };
+type JournalEntry = { moodLevel: number; note: string; gratitude: string };
+
+const fa = new Intl.NumberFormat("fa-IR");
+const moodOptions = [
+  { value: 1, label: "خیلی بد", symbol: "😞" },
+  { value: 2, label: "بد", symbol: "🙁" },
+  { value: 3, label: "معمولی", symbol: "😐" },
+  { value: 4, label: "خوب", symbol: "🙂" },
+  { value: 5, label: "عالی", symbol: "😄" },
+];
+
+function dateKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+function getYearDays(year: number): string[] {
+  const result: string[] = [];
+  const cursor = new Date(year, 0, 1, 12);
+  while (cursor.getFullYear() === year) {
+    result.push(dateKey(cursor));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return result;
+}
+
+export function PersonalWorkspace({
+  userId, today, tasks, onEditTask,
+}: {
+  userId: string;
+  today: string;
+  tasks: TaskRecord[];
+  onEditTask: (task: TaskRecord) => void;
+}) {
+  const [habits, setHabits] = useState<Habit[]>([]);
+  const [logs, setLogs] = useState<Record<string, boolean>>({});
+  const [journal, setJournal] = useState<JournalEntry>({ moodLevel: 3, note: "", gratitude: "" });
+  const [journalExists, setJournalExists] = useState(false);
+  const [journalBusy, setJournalBusy] = useState(false);
+  const [newHabit, setNewHabit] = useState("");
+  const [showHabitForm, setShowHabitForm] = useState(false);
+  const [busyHabit, setBusyHabit] = useState("");
+  const [error, setError] = useState("");
+  const [selectedDate, setSelectedDate] = useState(today);
+  const [year, setYear] = useState(Number(today.slice(0, 4)));
+  const [cardOrder, setCardOrder] = useState<string[]>(() => {
+    try {
+      const saved = window.localStorage.getItem("myday-personal-card-order");
+      return saved ? JSON.parse(saved) as string[] : ["today", "habits", "journal", "year"];
+    } catch { return ["today", "habits", "journal", "year"]; }
+  });
+
+  useEffect(() => {
+    if (!db) return;
+    const stopHabits = onSnapshot(collection(db, "users", userId, "habits"), (snapshot) => {
+      setHabits(snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as Habit)).filter((item) => !item.archived));
+    }, (cause) => setError(cause.message));
+    const stopLogs = onSnapshot(collection(db, "users", userId, "habitLogs"), (snapshot) => {
+      setLogs(Object.fromEntries(snapshot.docs.map((item) => {
+        const value = item.data() as HabitLog;
+        return [`${value.habitId}_${value.dateKey}`, value.completed === true];
+      })));
+    }, (cause) => setError(cause.message));
+    return () => { stopHabits(); stopLogs(); };
+  }, [userId]);
+
+  useEffect(() => {
+    if (!db) return;
+    const stop = onSnapshot(doc(db, "users", userId, "journalEntries", selectedDate), (snapshot) => {
+      const value = snapshot.data();
+      setJournalExists(snapshot.exists());
+      setJournal({
+        moodLevel: typeof value?.moodLevel === "number" ? value.moodLevel : 3,
+        note: typeof value?.note === "string" ? value.note : "",
+        gratitude: typeof value?.gratitude === "string" ? value.gratitude : "",
+      });
+    }, (cause) => setError(cause.message));
+    return stop;
+  }, [userId, selectedDate]);
+
+  const todayTasks = useMemo(() => tasks.filter((task) => {
+    const recurring = !!task.recurrence && task.recurrence !== "NONE";
+    return recurring ? task.dateKey <= today : task.dateKey === today;
+  }), [tasks, today]);
+  const todayDone = habits.filter((habit) => logs[`${habit.id}_${today}`]).length;
+  const yearDays = useMemo(() => getYearDays(year), [year]);
+  const activeHabitIds = useMemo(() => new Set(habits.map((habit) => habit.id)), [habits]);
+  const yearActivity = useMemo(() => Object.fromEntries(yearDays.map((key) => [
+    key, habits.filter((habit) => logs[`${habit.id}_${key}`]).length,
+  ])), [yearDays, habits, logs]);
+
+  async function createHabit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!db || !newHabit.trim()) return;
+    setBusyHabit("new");
+    setError("");
+    try {
+      await addDoc(collection(db, "users", userId, "habits"), {
+        userId, title: newHabit.trim(), iconKey: "SPARK", colorKey: "EMERALD",
+        targetPerWeek: 7, archived: false, cadenceType: "DAILY",
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+      setNewHabit("");
+      setShowHabitForm(false);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "ذخیره عادت انجام نشد."); }
+    finally { setBusyHabit(""); }
+  }
+
+  async function toggleHabit(habit: Habit) {
+    if (!db) return;
+    const id = `${habit.id}_${today}`;
+    const next = !logs[id];
+    setBusyHabit(habit.id);
+    setError("");
+    try {
+      await setDoc(doc(db, "users", userId, "habitLogs", id), {
+        userId, habitId: habit.id, dateKey: today, completed: next, updatedAt: serverTimestamp(),
+      }, { merge: true });
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "ثبت عادت انجام نشد."); }
+    finally { setBusyHabit(""); }
+  }
+
+  async function saveJournal(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!db) return;
+    setJournalBusy(true);
+    setError("");
+    try {
+      await setDoc(doc(db, "users", userId, "journalEntries", selectedDate), {
+        userId, dateKey: selectedDate, moodLevel: journal.moodLevel,
+        note: journal.note.slice(0, 4000), gratitude: journal.gratitude.slice(0, 500),
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
+      setJournalExists(true);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "ذخیره ژورنال انجام نشد."); }
+    finally { setJournalBusy(false); }
+  }
+
+  function moveCard(id: string, direction: -1 | 1) {
+    const index = cardOrder.indexOf(id);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= cardOrder.length) return;
+    const next = [...cardOrder];
+    [next[index], next[target]] = [next[target], next[index]];
+    setCardOrder(next);
+    window.localStorage.setItem("myday-personal-card-order", JSON.stringify(next));
+  }
+
+  const cards: Record<string, React.ReactNode> = {
+    today: (
+      <section className="personal-panel personal-today" key="today">
+        <header className="personal-panel-heading"><div><span className="eyebrow">نمای روزانه</span><h2>امروز در یک نگاه</h2></div><span className="personal-date">{formatJalaliDate(today, { weekday: "long", day: "numeric", month: "long" })}</span></header>
+        <div className="personal-summary-grid">
+          <div><strong>{fa.format(todayTasks.length)}</strong><span>کار برنامه‌ریزی‌شده</span></div>
+          <div><strong>{fa.format(todayDone)} / {fa.format(habits.length)}</strong><span>عادت انجام‌شده</span></div>
+          <div><strong>{fa.format(todayTasks.filter((task) => task.completed).length)}</strong><span>کار تکمیل‌شده</span></div>
+        </div>
+        <div className="personal-today-list">
+          {todayTasks.slice(0, 5).map((task) => <button key={task.id} type="button" onClick={() => onEditTask(task)}><span>{task.title}</span><small>{formatJalaliDate(task.dateKey, { day: "numeric", month: "short" })}</small></button>)}
+          {!todayTasks.length && <p>برای امروز کاری برنامه‌ریزی نشده است.</p>}
+        </div>
+      </section>
+    ),
+    habits: (
+      <section className="personal-panel" key="habits">
+        <header className="personal-panel-heading"><div><span className="eyebrow">استمرار و روتین</span><h2>عادت‌های امروز</h2></div><button type="button" className="secondary-button" onClick={() => setShowHabitForm((value) => !value)}><Plus size={15}/> عادت جدید</button></header>
+        {showHabitForm && <form className="personal-inline-form" onSubmit={(event) => void createHabit(event)}><input value={newHabit} onChange={(event) => setNewHabit(event.target.value)} maxLength={80} placeholder="عنوان عادت جدید" aria-label="عنوان عادت جدید" required/><button className="primary-button" disabled={busyHabit === "new"}>افزودن</button></form>}
+        <div className="personal-habit-list">
+          {habits.map((habit) => <div className="personal-habit-row" key={habit.id}><span className="personal-habit-icon"><Sparkles size={17}/></span><div className="personal-habit-copy"><strong>{habit.title}</strong><small>هدف هفتگی: {fa.format(habit.targetPerWeek)} روز</small></div><button type="button" className={logs[`${habit.id}_${today}`] ? "habit-check is-done" : "habit-check"} disabled={busyHabit === habit.id} onClick={() => void toggleHabit(habit)} aria-pressed={!!logs[`${habit.id}_${today}`]} aria-label={`تغییر وضعیت عادت ${habit.title}`}>{logs[`${habit.id}_${today}`] ? <Check size={17}/> : <Circle size={17}/>}</button></div>)}
+          {!habits.length && <p className="personal-empty">هنوز عادتی ثبت نشده است. اولین عادت کوچک و قابل‌اندازه‌گیری خود را اضافه کنید.</p>}
+        </div>
+      </section>
+    ),
+    journal: (
+      <section className="personal-panel" key="journal">
+        <header className="personal-panel-heading"><div><span className="eyebrow">ثبت و بازتاب</span><h2>ژورنال روزانه</h2></div><BookOpen size={19}/></header>
+        <form className="personal-journal-form" onSubmit={(event) => void saveJournal(event)}>
+          <label className="field"><span>تاریخ</span><input type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} /></label>
+          <div className="mood-picker"><span>امروز چه حالی داشتی؟</span><div>{moodOptions.map((mood) => <button key={mood.value} type="button" className={journal.moodLevel === mood.value ? "mood-option active" : "mood-option"} onClick={() => setJournal((value) => ({ ...value, moodLevel: mood.value }))} aria-pressed={journal.moodLevel === mood.value}><strong>{mood.symbol}</strong><small>{mood.label}</small></button>)}</div></div>
+          <label className="field"><span>سه نکته یا اتفاق مهم روز</span><textarea rows={4} maxLength={4000} value={journal.note} onChange={(event) => setJournal((value) => ({ ...value, note: event.target.value }))} placeholder="چه چیزی امروز ارزش ثبت‌کردن دارد؟"/></label>
+          <label className="field"><span>سپاسگزاری</span><textarea rows={2} maxLength={500} value={journal.gratitude} onChange={(event) => setJournal((value) => ({ ...value, gratitude: event.target.value }))} placeholder="امروز بابت چه چیزی سپاسگزار هستی؟"/></label>
+          <div className="personal-form-footer"><small>{journalExists ? "یادداشت این روز ذخیره شده است." : "هنوز یادداشتی برای این روز ذخیره نشده است."}</small><button className="primary-button" disabled={journalBusy}><Save size={15}/>{journalBusy ? "در حال ذخیره…" : "ذخیره ژورنال"}</button></div>
+        </form>
+      </section>
+    ),
+    year: (
+      <section className="personal-panel personal-year-panel" key="year">
+        <header className="personal-panel-heading"><div><span className="eyebrow">نگاه کلان</span><h2>سال در یک نگاه</h2></div><div className="year-controls"><button type="button" onClick={() => setYear((value) => value - 1)} aria-label="سال قبل"><ArrowDown size={15}/></button><strong>{fa.format(year)}</strong><button type="button" onClick={() => setYear((value) => value + 1)} aria-label="سال بعد"><ArrowUp size={15}/></button></div></header>
+        <p className="personal-year-caption">تعداد عادت‌های انجام‌شده در هر روز؛ رنگ پررنگ‌تر نشان‌دهنده استمرار بیشتر است.</p>
+        <div className="year-dot-grid">{yearDays.map((key) => { const count = yearActivity[key] ?? 0; return <span key={key} className={count ? `year-dot level-${Math.min(4, count)}` : "year-dot"} title={`${formatJalaliDate(key, { day: "numeric", month: "long" })} · ${fa.format(count)} عادت`}/>; })}</div>
+        <div className="year-dot-legend"><span>کم</span>{[0,1,2,3,4].map((level) => <i key={level} className={level ? `year-dot level-${level}` : "year-dot"}/>)}<span>زیاد</span></div>
+      </section>
+    ),
+  };
+
+  return (
+    <div className="personal-workspace">
+      <header className="dashboard-heading personal-heading"><div><span className="eyebrow">سلامت برنامه‌ریزی و استمرار</span><h1>روزت را یکپارچه ببین.</h1><p>کارها، عادت‌ها و حال‌وهوای روزانه در یک فضای مشترک.</p></div><span className="personal-heading-icon"><Heart size={22}/></span></header>
+      <div className="personal-layout-tools"><span>چیدمان کارت‌ها</span><small>ترتیب نمایش در همین مرورگر ذخیره می‌شود.</small></div>
+      {error && <div className="inline-error" role="alert">{error}</div>}
+      {cardOrder.filter((id) => activeHabitIds.size >= 0 && cards[id]).map((id) => <div className="personal-card-wrap" key={id}><div className="personal-card-order"><button type="button" onClick={() => moveCard(id, -1)} aria-label="انتقال کارت به بالا" disabled={cardOrder.indexOf(id) === 0}><ArrowUp size={13}/></button><button type="button" onClick={() => moveCard(id, 1)} aria-label="انتقال کارت به پایین" disabled={cardOrder.indexOf(id) === cardOrder.length - 1}><ArrowDown size={13}/></button></div>{cards[id]}</div>)}
+    </div>
+  );
+}
