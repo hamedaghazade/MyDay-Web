@@ -2,7 +2,7 @@
 
 نسخهٔ وب برنامهٔ MyDay؛ با هدف ارائهٔ تجربه‌ای واکنش‌گرا برای موبایل، تبلت و دسکتاپ.
 
-## فناوری‌های هدف
+## فناوری‌ها
 
 - React و TypeScript
 - Vite
@@ -10,19 +10,39 @@
 - Cloud Firestore برای همگام‌سازی داده‌های کاربر
 - GitHub Pages برای میزبانی
 
-## وضعیت پروژه
+## انتشار
 
-این مخزن در مرحلهٔ آماده‌سازی اولیه است. توسعه در شاخه‌های مستقل انجام می‌شود و تغییرات از طریق Pull Request برای بازبینی ارائه خواهند شد.
+وب‌سایت از طریق GitHub Actions و در مسیر زیر منتشر می‌شود:
+
+https://hamedaghazade.github.io/MyDay-Web/
+
+Workflow انتشار با Push به شاخهٔ `main` اجرا می‌شود. برای فعال‌سازی اولیه، در تنظیمات مخزن به مسیر **Settings → Pages → Build and deployment** بروید و **GitHub Actions** را به‌عنوان Source انتخاب کنید.
+
+Workflow برای ساخت برنامه به این GitHub Actions Repository Secrets نیاز دارد:
+
+- `VITE_FIREBASE_API_KEY`
+- `VITE_FIREBASE_AUTH_DOMAIN`
+- `VITE_FIREBASE_PROJECT_ID`
+- `VITE_FIREBASE_STORAGE_BUCKET`
+- `VITE_FIREBASE_MESSAGING_SENDER_ID`
+- `VITE_FIREBASE_APP_ID`
+
+دامنهٔ `hamedaghazade.github.io` نیز باید در Firebase Authentication به‌عنوان Authorized domain ثبت شود تا ورود Google از وب‌سایت مجاز باشد.
 
 ## امنیت و داده‌ها
 
 - احراز هویت از طریق Firebase Authentication انجام می‌شود.
 - دسترسی به داده‌ها باید با قوانین امنیتی Firestore محدود به مالک هر داده باشد.
-- هیچ کلید خصوصی یا اطلاعات حساب سرویس نباید در کد سمت کاربر قرار بگیرد.
-- پیش از اتصال نسخهٔ وب به داده‌های نسخهٔ اندروید، سازگاری ساختار اسناد و فیلدها باید بررسی و آزموده شود.
+- مقادیر پیکربندی Firebase در زمان Build از GitHub Actions Secrets خوانده می‌شوند؛ کلید خصوصی یا اطلاعات حساب سرویس نباید در خروجی وب قرار بگیرند.
+- ساختار اسناد و شناسهٔ دیتابیس Firestore باید با نسخهٔ اندروید یکسان بماند.
 
-## نشانی پیشنهادی وب‌سایت
+## توسعه
 
-پس از پیکربندی و فعال‌سازی GitHub Pages:
+```bash
+npm ci
+npm run dev
+npm test
+npm run build
+```
 
-https://hamedaghazade.github.io/MyDay-Web/
+تغییرات از طریق شاخه‌های مستقل و Pull Request بازبینی می‌شوند.
