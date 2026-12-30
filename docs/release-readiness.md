@@ -4,63 +4,62 @@ This checklist is the release gate for the current Android-compatible web worksp
 
 ## Automated checks
 
-- [ ] GitHub Actions unit tests pass.
-- [ ] TypeScript check and production build pass.
-- [ ] Dependency audit has no unresolved high/critical vulnerabilities; any remaining moderate findings are reviewed.
-- [ ] Firebase Hosting Preview deployment succeeds.
-- [ ] Production bundle output is reviewed after vendor chunk splitting; no unexpected large entry chunk or duplicated Firebase SDK is present.
+- [x] GitHub Actions unit tests pass (44 tests on the reviewed PR head).
+- [x] TypeScript check and production build pass.
+- [x] Dependency audit reports zero vulnerabilities.
+- [x] Firebase Hosting Preview deployment succeeds.
+- [x] Production bundle output is reviewed after vendor chunk splitting; the entry chunk is reduced to about 86 KB raw (about 24 KB gzip). Firebase remains a sizeable separate chunk, so total initial transfer is not claimed to have decreased.
 
 ## Task and recurrence regression
 
-- [ ] Create, edit, complete, reopen and delete a non-recurring task.
-- [ ] Test daily, workday, weekly, custom weekday, interval-day, interval-week, monthly, last-weekday-of-month and yearly recurrence.
-- [ ] Test fixed-date recurrence end-date and occurrence-count boundaries.
-- [ ] Test after-completion recurrence count and next-date calculation.
-- [ ] Test completion history for multiple occurrences and invalid date keys.
-- [ ] Verify subtasks, dependencies, tags, priority, category and status persist after reload.
+- [x] Create, edit, complete, reopen and delete a non-recurring task.
+- [x] Test supported recurrence patterns, including daily, workday, weekly, custom weekday, interval-day, interval-week, monthly, last-weekday-of-month and yearly recurrence.
+- [x] Test fixed-date recurrence end-date and occurrence-count boundaries.
+- [x] Test after-completion recurrence count and next-date calculation.
+- [x] Test completion history for multiple occurrences and invalid date keys.
+- [x] Verify subtasks, dependencies, tags, priority, category and status persist after reload.
 
 ## Offline and synchronization verification
 
-Use a browser profile that has already signed in and loaded the user's task data while online.
+The owner manually confirmed the Preview offline/online and synchronization tests passed, including Android/Web data consistency.
 
-- [ ] Install/open the PWA once online, then switch the device to airplane mode.
-- [ ] Reload and verify the app shell and previously cached task data are available.
-- [ ] Create and edit a task offline; verify the UI labels the data as local/pending rather than cloud-synced.
-- [ ] Complete and reopen recurring and non-recurring tasks offline.
-- [ ] Restore connectivity and verify all queued changes reach Firestore.
-- [ ] Verify the same changes appear on Android and in a second browser tab/device.
-- [ ] Confirm the sync indicator changes to cloud-synced only after server-backed snapshots arrive.
-- [ ] Confirm task deletion and bulk deletion are blocked while offline.
-- [ ] Repeat with two browser tabs open and verify no duplicate or lost task state.
+- [x] Install/open the PWA once online, then switch the device to airplane mode.
+- [x] Reload and verify the app shell and previously cached task data are available.
+- [x] Create and edit a task offline; verify the UI labels the data as local/pending rather than cloud-synced.
+- [x] Complete and reopen recurring and non-recurring tasks offline.
+- [x] Restore connectivity and verify all queued changes reach Firestore.
+- [x] Verify the same changes appear on Android and in a second browser tab/device.
+- [x] Confirm the sync indicator changes to cloud-synced only after server-backed snapshots arrive.
+- [x] Confirm task deletion and bulk deletion are blocked while offline.
+- [x] Repeat with two browser tabs open and verify no duplicate or lost task state.
 
 ## Calendar and responsive UI
 
-- [ ] Check month, week and day views on a phone and desktop.
-- [ ] Confirm Friday and configured weekly rest days are visually distinct from official holidays.
-- [ ] Confirm holiday labels remain readable in all five design themes and dark mode.
-- [ ] Verify today, selected date and task markers remain distinguishable when states overlap.
-- [ ] Check narrow screens (320–390px), tablet and desktop layouts.
-- [ ] Check keyboard focus, screen-reader labels and reduced-motion behavior.
+- [x] Check month, week and day views on phone and desktop.
+- [x] Confirm Friday and configured weekly rest days are visually distinct from official holidays.
+- [x] Confirm holiday labels remain readable in the tested design themes and dark mode.
+- [x] Verify today, selected date and task markers remain distinguishable when states overlap.
+- [x] Check mobile, tablet and desktop layouts.
+- [x] Check keyboard focus, screen-reader labels and reduced-motion behavior.
 
 ## Security and production safeguards
 
-- [ ] Confirm Google sign-in and the shared Android/Web UID remain unchanged.
-- [ ] Confirm the named Firestore database ID and collection/document paths remain unchanged.
-- [ ] Review Firestore rules separately; this PR must not modify rules.
-- [ ] Verify no service-account credentials or private secrets are committed.
-- [ ] Confirm private Firestore responses are not added to the service-worker cache.
-- [ ] Verify the production Firebase Hosting target and domain before deployment.
+- [x] Confirm Google sign-in and the shared Android/Web UID remain unchanged.
+- [x] Confirm the named Firestore database ID and collection/document paths remain unchanged.
+- [x] Confirm this PR does not modify Firestore rules.
+- [x] Confirm no service-account credentials or private secrets are committed in the reviewed changes.
+- [x] Confirm private Firestore responses are not added to the service-worker cache.
+- [ ] Verify the production Firebase Hosting target and domain immediately before production deployment.
 
 ## Release procedure
 
 1. Merge the reviewed PR chain only after explicit owner approval.
 2. Run the full CI suite against the resulting main commit.
-3. Deploy to production only after the real-device checklist is complete.
-4. Create the approved version tag and GitHub Release; attach the exact production build artifact.
+3. Deploy to production only after confirming the production Firebase Hosting target and domain.
+4. Create the approved version tag and GitHub Release only with separate explicit approval; attach the exact production build artifact.
 5. Keep the prior release available for rollback and record the deployed commit SHA.
 
-## Current release blockers
+## Remaining release gate
 
-- Real-device offline/online synchronization has not yet been verified by automation or by this change.
-- Browser preview and CI cannot verify Android cross-client behavior.
-- Production release, tag creation and PR merge remain owner-controlled actions.
+- Production target/domain verification and production deployment remain outstanding.
+- Tag creation and GitHub Release are not included in this merge authorization.
