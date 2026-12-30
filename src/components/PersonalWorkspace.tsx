@@ -32,12 +32,10 @@ const moodOptions = [
   { value: 5, label: "عالی", symbol: "😄" },
 ];
 
-function dateKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
 function getYearDays(year: number, todayKey: string): string[] {
   const result: string[] = [];
-  for (let offset = -370; offset <= 370; offset += 1) {
+  const span = (Math.abs(year - jalaliParts(todayKey).year) + 1) * 370;
+  for (let offset = -span; offset <= span; offset += 1) {
     const key = addGregorianDays(todayKey, offset);
     if (jalaliParts(key).year === year) result.push(key);
   }
