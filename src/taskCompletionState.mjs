@@ -12,3 +12,9 @@ export function isTaskCompletedForOccurrence(task, completionStates, occurrenceD
   }
   return completionStates[createTaskCompletionId(task.id, occurrenceDateKey)] === true;
 }
+
+
+/** Validate the ISO date-key shape used by task completion documents. */
+export function isIsoDateKey(value) {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}

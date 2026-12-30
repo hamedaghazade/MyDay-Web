@@ -30,13 +30,15 @@ export const JalaliCalendar = memo(function JalaliCalendar({ selectedDate, today
   const cells = useMemo(() => getJalaliMonthCells(monthAnchor), [monthAnchor]);
   const taskDates = useMemo(() => {
     const dates = new Set<string>();
+    const oneOffDates = new Set<string>();
+    const recurringTasks: TaskRecord[] = [];
+    for (const task of tasks) {
+      if (task.recurrence && task.recurrence !== "NONE") recurringTasks.push(task);
+      else oneOffDates.add(task.dateKey);
+    }
     for (const cell of cells) {
-      for (const task of tasks) {
-        const recurring = !!task.recurrence && task.recurrence !== "NONE";
-        if (recurring ? matchesRecurrence(task, cell.dateKey, workDaysMode) : task.dateKey === cell.dateKey) {
-          dates.add(cell.dateKey);
-          break;
-        }
+      if (oneOffDates.has(cell.dateKey) || recurringTasks.some((task) => matchesRecurrence(task, cell.dateKey, workDaysMode))) {
+        dates.add(cell.dateKey);
       }
     }
     return dates;

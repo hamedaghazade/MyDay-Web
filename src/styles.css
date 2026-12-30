@@ -963,3 +963,42 @@ button, input, select, textarea { accent-color: var(--accent); }
 @media (hover: none) {
   .stat-card:hover, .primary-button:hover { transform: none; box-shadow: none; }
 }
+
+/* Calendar clarity: separate official holidays, weekly rest days and task markers. */
+.calendar-day.weekend:not(.selected) {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger-tint) 48%, transparent);
+}
+.calendar-day.holiday:not(.selected) {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 24%, var(--border));
+  background: var(--danger-tint);
+}
+.calendar-day.holiday.weekend:not(.selected) {
+  background: color-mix(in srgb, var(--danger-tint) 78%, var(--surface));
+}
+.calendar-day-event {
+  display: block;
+  width: calc(100% - 4px);
+  overflow: hidden;
+  color: currentColor;
+  font-size: 7px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.calendar-day.weekend:not(.holiday):not(.selected) .calendar-day-event {
+  opacity: .78;
+}
+.calendar-day.selected .calendar-day-event { color: var(--accent-fg); opacity: .9; }
+.calendar-day.today:not(.selected) { box-shadow: inset 0 0 0 1px var(--accent); }
+.calendar-day:focus-visible { z-index: 1; }
+.calendar-legend .calendar-dot { flex: 0 0 auto; }
+.calendar-holiday-swatch { background: var(--danger-tint); }
+@media (max-width: 640px) {
+  .calendar-day { min-height: 55px; }
+  .calendar-day-event { font-size: 6px; }
+  .calendar-card-header { gap: 7px; }
+  .calendar-card-header h2 { font-size: 15px; }
+}

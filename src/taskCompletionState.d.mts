@@ -10,3 +10,5 @@ export function isTaskCompletedForOccurrence(
   completionStates: Record<string, boolean>,
   occurrenceDateKey: string,
 ): boolean;
+
+export function isIsoDateKey(value: unknown): value is string;

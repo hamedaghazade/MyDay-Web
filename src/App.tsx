@@ -43,7 +43,7 @@ import { JalaliDatePicker } from "./components/JalaliDatePicker";
 import { TimePicker } from "./components/TimePicker";
 import { TaskCard } from "./components/TaskCard";
 import { createTaskCompletionId } from "./taskCompletionId.mjs";
-import { isTaskCompletedForOccurrence } from "./taskCompletionState.mjs";
+import { isIsoDateKey, isTaskCompletedForOccurrence } from "./taskCompletionState.mjs";
 import { matchesRecurrence } from "./recurrence.mjs";
 import { sanitizeBlockedBy, wouldCreateDependencyCycle } from "./dependencyGraph.mjs";
 import {
@@ -134,6 +134,7 @@ export default function App() {
   const [completionHistory, setCompletionHistory] = useState<{ dateKey: string; completed: boolean }[]>([]);
   const [workDaysMode, setWorkDaysMode] = useState<"SAT_TO_THU" | "SAT_TO_WED">("SAT_TO_THU");
   const [dataStatus, setDataStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [syncState, setSyncState] = useState<"synced" | "cached" | "pending">("cached");
   const [dataError, setDataError] = useState("");
   const [filter, setFilter] = useState<TaskFilter>("ALL");
   const [search, setSearch] = useState("");
@@ -184,12 +185,22 @@ export default function App() {
       setCompletionHistory([]);
       setWorkDaysMode("SAT_TO_THU");
       setDataStatus("idle");
+      setSyncState("cached");
       setDataError("");
       return;
     }
 
     setDataStatus("loading");
+    setSyncState("cached");
     setDataError("");
+    const snapshotMeta = new Map<string, { fromCache: boolean; hasPendingWrites: boolean }>();
+    const updateSnapshotSync = (key: string, snapshot: { metadata: { fromCache: boolean; hasPendingWrites: boolean } }) => {
+      snapshotMeta.set(key, { fromCache: snapshot.metadata.fromCache, hasPendingWrites: snapshot.metadata.hasPendingWrites });
+      const states = [...snapshotMeta.values()];
+      if (states.some((state) => state.hasPendingWrites)) setSyncState("pending");
+      else if (states.length < 5 || states.some((state) => state.fromCache)) setSyncState("cached");
+      else setSyncState("synced");
+    };
     let taskRows: { id: string; data: DocumentData }[] = [];
     let detailRows: Record<string, DocumentData> = {};
     let subtaskRows: Record<string, DocumentData> = {};
@@ -214,7 +225,9 @@ export default function App() {
 
     const stopTasks = onSnapshot(
       collection(db, "users", user.uid, "tasks"),
+      { includeMetadataChanges: true },
       (snapshot) => {
+        updateSnapshotSync("tasks", snapshot);
         taskRows = snapshot.docs.map((item) => ({ id: item.id, data: item.data() }));
         publish();
       },
@@ -222,7 +235,9 @@ export default function App() {
     );
     const stopDetails = onSnapshot(
       collection(db, "users", user.uid, "taskDetails"),
+      { includeMetadataChanges: true },
       (snapshot) => {
+        updateSnapshotSync("details", snapshot);
         detailRows = Object.fromEntries(snapshot.docs.map((item) => [item.id, item.data()]));
         publish();
       },
@@ -230,7 +245,9 @@ export default function App() {
     );
     const stopSubtasks = onSnapshot(
       collection(db, "users", user.uid, "taskSubtasks"),
+      { includeMetadataChanges: true },
       (snapshot) => {
+        updateSnapshotSync("subtasks", snapshot);
         subtaskRows = Object.fromEntries(snapshot.docs.map((item) => [item.id, item.data()]));
         publish();
       },
@@ -238,7 +255,9 @@ export default function App() {
     );
     const stopPreferences = onSnapshot(
       doc(db, "users", user.uid, "settings", "preferences"),
+      { includeMetadataChanges: true },
       (snapshot) => {
+        updateSnapshotSync("preferences", snapshot);
         const mode = snapshot.data()?.workDaysMode;
         setWorkDaysMode(mode === "SAT_TO_WED" ? "SAT_TO_WED" : "SAT_TO_THU");
       },
@@ -246,14 +265,16 @@ export default function App() {
     );
     const stopCompletions = onSnapshot(
       collection(db, "users", user.uid, "taskCompletions"),
+      { includeMetadataChanges: true },
       (snapshot) => {
+        updateSnapshotSync("completions", snapshot);
         completionRows = Object.fromEntries(snapshot.docs.map((item) => [
           createTaskCompletionId(String(item.data().taskId), String(item.data().dateKey)),
           item.data().completed === true,
         ]));
         completionHistoryRows = snapshot.docs.flatMap((item) => {
           const dateKey = item.data().dateKey;
-          return typeof dateKey === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(dateKey)
+          return isIsoDateKey(dateKey)
             ? [{ dateKey, completed: item.data().completed === true }]
             : [];
         });
@@ -728,9 +749,9 @@ export default function App() {
         <header className="topbar">
           <div className="topbar-context">
             <div className="mobile-brand"><span className="brand-mark"><CheckCircle2 size={18} /></span><strong>MyDay</strong></div>
-            <div className={"sync-indicator " + (isOnline && dataStatus === "ready" ? "is-connected" : "")} aria-live="polite">
+            <div className={"sync-indicator " + (isOnline && dataStatus === "ready" && syncState === "synced" ? "is-connected" : "")} aria-live="polite">
               <span className="sync-dot" />
-              {!isOnline ? "آفلاین · تغییرات پس از اتصال همگام می‌شوند" : dataStatus === "ready" ? "همگام با فضای ابری" : dataStatus === "loading" ? "در حال همگام‌سازی" : dataStatus === "error" ? "خطای همگام‌سازی" : "وضعیت اتصال"}
+              {!isOnline ? "آفلاین · تغییرات پس از اتصال همگام می‌شوند" : dataStatus === "loading" ? "در حال همگام‌سازی" : dataStatus === "error" ? "خطای همگام‌سازی" : syncState === "pending" ? "تغییرات در انتظار ارسال" : syncState === "cached" ? "داده‌های محلی · بررسی اتصال" : dataStatus === "ready" ? "همگام با فضای ابری" : "وضعیت اتصال"}
             </div>
           </div>
           <div className="topbar-actions">
