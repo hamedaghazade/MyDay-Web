@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
-  addDoc, collection, doc, onSnapshot, serverTimestamp, setDoc,
+  addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, updateDoc,
 } from "firebase/firestore";
 import { db } from "../firebase";
 import type { TaskRecord } from "../taskService";
-import { formatJalaliDate } from "../jalaliCalendar.mjs";
+import { addGregorianDays, formatJalaliDate, jalaliParts } from "../jalaliCalendar.mjs";
 import { matchesRecurrence } from "../recurrence.mjs";
 import { ArrowDown, ArrowUp, BookOpen, Check, Circle, Heart, Plus, Save, Sparkles } from "lucide-react";
 
@@ -34,12 +34,11 @@ const moodOptions = [
 function dateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
-function getYearDays(year: number): string[] {
+function getYearDays(year: number, todayKey: string): string[] {
   const result: string[] = [];
-  const cursor = new Date(year, 0, 1, 12);
-  while (cursor.getFullYear() === year) {
-    result.push(dateKey(cursor));
-    cursor.setDate(cursor.getDate() + 1);
+  for (let offset = -370; offset <= 370; offset += 1) {
+    const key = addGregorianDays(todayKey, offset);
+    if (jalaliParts(key).year === year) result.push(key);
   }
   return result;
 }
@@ -63,7 +62,7 @@ export function PersonalWorkspace({
   const [busyHabit, setBusyHabit] = useState("");
   const [error, setError] = useState("");
   const [selectedDate, setSelectedDate] = useState(today);
-  const [year, setYear] = useState(Number(today.slice(0, 4)));
+  const [year, setYear] = useState(jalaliParts(today).year);
   const [cardOrder, setCardOrder] = useState<string[]>(() => {
     try {
       const saved = window.localStorage.getItem("myday-personal-card-order");
@@ -105,7 +104,7 @@ export function PersonalWorkspace({
   }), [tasks, today, workDaysMode]);
   const activeHabits = useMemo(() => habits.filter((habit) => !habit.archived), [habits]);
   const todayDone = activeHabits.filter((habit) => logs[`${habit.id}_${today}`]).length;
-  const yearDays = useMemo(() => getYearDays(year), [year]);
+  const yearDays = useMemo(() => getYearDays(year, today), [year, today]);
   const yearActivity = useMemo(() => Object.fromEntries(yearDays.map((key) => [
     key, habits.filter((habit) => logs[`${habit.id}_${key}`]).length,
   ])), [yearDays, habits, logs]);
