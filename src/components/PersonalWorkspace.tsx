@@ -70,10 +70,12 @@ export function PersonalWorkspace({
   const defaultCardOrder = ["today", "goals", "habits", "journal", "year"];
   const [cardOrder, setCardOrder] = useState<string[]>(defaultCardOrder);
   const [cardOrderLoaded, setCardOrderLoaded] = useState(false);
+  const [preferencesExists, setPreferencesExists] = useState(false);
 
   useEffect(() => {
     if (!db) return;
     const stop = onSnapshot(doc(db, "users", userId, "settings", "preferences"), (snapshot) => {
+      setPreferencesExists(snapshot.exists());
       const saved = snapshot.data()?.dashboardCardOrder;
       const clean = Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string" && defaultCardOrder.includes(id)) : [];
       setCardOrder([...clean.filter((id, index) => clean.indexOf(id) === index), ...defaultCardOrder.filter((id) => !clean.includes(id))]);
@@ -213,11 +215,15 @@ export function PersonalWorkspace({
     [next[index], next[target]] = [next[target], next[index]];
     setCardOrder(next);
     if (!db || !cardOrderLoaded) return;
-    void setDoc(doc(db, "users", userId, "settings", "preferences"), {
-      userId, themeMode: "LIGHT", calendarDisplayMode: "DUAL",
-      focusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15,
-      dashboardCardOrder: next, updatedAt: serverTimestamp(),
-    }, { merge: true }).catch((cause) => setError(cause instanceof Error ? cause.message : "ذخیره ترتیب داشبورد ناموفق بود."));
+    const preferencesRef = doc(db, "users", userId, "settings", "preferences");
+    const write = preferencesExists
+      ? updateDoc(preferencesRef, { userId, dashboardCardOrder: next, updatedAt: serverTimestamp() })
+      : setDoc(preferencesRef, {
+          userId, themeMode: "LIGHT", calendarDisplayMode: "DUAL",
+          focusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15,
+          dashboardCardOrder: next, updatedAt: serverTimestamp(),
+        });
+    void write.catch((cause) => setError(cause instanceof Error ? cause.message : "ذخیره ترتیب داشبورد ناموفق بود."));
   }
 
   const cards: Record<string, ReactNode> = {
