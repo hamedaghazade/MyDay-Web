@@ -1002,3 +1002,71 @@ button, input, select, textarea { accent-color: var(--accent); }
   .calendar-card-header { gap: 7px; }
   .calendar-card-header h2 { font-size: 15px; }
 }
+
+
+/* Personal planner workspace */
+.personal-workspace { display:grid; gap:16px; }
+.personal-heading { margin-bottom:4px; }
+.personal-heading-icon { display:grid; place-items:center; width:54px; height:54px; border:1px solid var(--border); border-radius:18px; color:var(--accent); background:var(--accent-tint); }
+.personal-layout-tools { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--muted); font-size:11px; }
+.personal-layout-tools span { color:var(--text); font-weight:700; }
+.personal-layout-tools small { font-size:10px; }
+.personal-card-wrap { display:grid; grid-template-columns:26px minmax(0,1fr); align-items:start; gap:8px; }
+.personal-card-order { display:grid; gap:5px; padding-top:14px; }
+.personal-card-order button,.year-controls button { display:grid; place-items:center; width:25px; height:25px; border:1px solid var(--border); border-radius:8px; color:var(--muted); background:var(--surface); }
+.personal-card-order button:disabled { opacity:.25; }
+.personal-panel { min-width:0; padding:19px; border:1px solid var(--border); border-radius:var(--radius-lg); background:var(--surface); box-shadow:var(--shadow-sm); }
+.personal-panel-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; color:var(--accent); }
+.personal-panel-heading h2 { margin:3px 0 0; color:var(--text); font-size:15px; font-weight:800; }
+.personal-date { color:var(--muted); font-size:10px; }
+.personal-summary-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.personal-summary-grid>div { display:grid; gap:4px; padding:14px; border:1px solid var(--border); border-radius:13px; background:var(--surface-soft); }
+.personal-summary-grid strong { color:var(--accent-strong); font-size:23px; font-weight:800; font-variant-numeric:tabular-nums; }
+.personal-summary-grid span { color:var(--muted); font-size:10px; }
+.personal-today-list { display:grid; gap:5px; margin-top:12px; }
+.personal-today-list button { display:flex; justify-content:space-between; gap:12px; padding:9px 11px; border:0; border-radius:9px; color:var(--text); background:var(--surface-soft); text-align:right; font-size:11px; }
+.personal-today-list button:hover { background:var(--accent-tint); }
+.personal-today-list small { flex:0 0 auto; color:var(--muted); font-size:9px; }
+.personal-today-list p,.personal-empty { margin:0; color:var(--muted); font-size:11px; line-height:1.9; }
+.personal-inline-form { display:flex; gap:8px; margin-bottom:13px; }
+.personal-inline-form input { min-width:0; flex:1; padding:10px 12px; border:1px solid var(--border); border-radius:10px; color:var(--text); background:var(--surface-soft); }
+.personal-habit-list { display:grid; gap:8px; }
+.personal-habit-row { display:flex; align-items:center; gap:11px; min-height:58px; padding:9px 11px; border:1px solid var(--border); border-radius:12px; background:var(--surface-soft); }
+.personal-habit-icon { display:grid; place-items:center; width:34px; height:34px; border-radius:11px; color:var(--accent); background:var(--accent-tint); }
+.personal-habit-copy { display:grid; min-width:0; flex:1; gap:3px; }
+.personal-habit-copy strong { color:var(--text); font-size:11px; }
+.personal-habit-copy small { color:var(--muted); font-size:9px; }
+.habit-check { display:grid; place-items:center; width:34px; height:34px; border:1px solid var(--border-strong); border-radius:50%; color:var(--muted); background:var(--surface); }
+.habit-check.is-done { border-color:var(--success); color:var(--success); background:var(--success-tint); }
+.personal-journal-form { display:grid; gap:14px; }
+.personal-journal-form .field { display:grid; gap:6px; color:var(--muted); font-size:10px; }
+.personal-journal-form input,.personal-journal-form textarea { width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:10px; color:var(--text); background:var(--surface-soft); resize:vertical; }
+.mood-picker { display:grid; gap:8px; color:var(--muted); font-size:10px; }
+.mood-picker>div { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:7px; }
+.mood-option { display:grid; justify-items:center; gap:4px; min-width:0; padding:9px 4px; border:1px solid var(--border); border-radius:11px; color:var(--muted); background:var(--surface-soft); }
+.mood-option strong { font-size:21px; }
+.mood-option small { font-size:9px; }
+.mood-option.active { border-color:var(--accent); color:var(--accent-strong); background:var(--accent-tint); }
+.personal-form-footer { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.personal-form-footer small { color:var(--muted); font-size:9px; }
+.year-controls { display:flex; align-items:center; gap:8px; color:var(--text); font-size:12px; }
+.personal-year-caption { margin:-5px 0 14px; color:var(--muted); font-size:10px; line-height:1.8; }
+.year-dot-grid { display:grid; grid-template-columns:repeat(26,minmax(0,1fr)); gap:4px; direction:ltr; }
+.year-dot { display:block; aspect-ratio:1; min-width:0; border-radius:3px; background:var(--surface-muted); }
+.year-dot.level-1 { background:color-mix(in srgb,var(--accent) 25%,var(--surface-muted)); }
+.year-dot.level-2 { background:color-mix(in srgb,var(--accent) 45%,var(--surface-muted)); }
+.year-dot.level-3 { background:color-mix(in srgb,var(--accent) 68%,var(--surface-muted)); }
+.year-dot.level-4 { background:var(--accent); }
+.year-dot-legend { display:flex; align-items:center; justify-content:flex-end; gap:5px; margin-top:12px; color:var(--muted); font-size:9px; }
+.year-dot-legend .year-dot { width:11px; }
+@media (max-width:760px) {
+  .personal-panel { padding:14px; }
+  .personal-summary-grid { gap:6px; }
+  .personal-summary-grid>div { padding:10px 8px; }
+  .personal-summary-grid strong { font-size:19px; }
+  .personal-summary-grid span { font-size:9px; }
+  .personal-date { max-width:130px; text-align:left; }
+  .year-dot-grid { grid-template-columns:repeat(18,minmax(0,1fr)); gap:3px; }
+  .personal-layout-tools { align-items:flex-start; flex-direction:column; gap:3px; }
+  .personal-form-footer { align-items:flex-start; flex-direction:column; }
+}
