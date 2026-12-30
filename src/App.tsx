@@ -658,6 +658,8 @@ export default function App() {
       ? "گزارش عملکرد"
       : section === "EISENHOWER"
         ? "ماتریس آیزنهاور"
+      : section === "PERSONAL"
+        ? "عادت‌ها و ژورنال"
       : filter === "TODAY"
         ? "برنامه امروز"
         : filter === "INBOX"
@@ -674,6 +676,8 @@ export default function App() {
       ? "نمایی خلاصه از وضعیت کارها و توزیع اولویت‌ها."
       : section === "EISENHOWER"
         ? "کارها را بر اساس اهمیت و فوریت دسته‌بندی کنید."
+      : section === "PERSONAL"
+        ? "عادت‌ها، ثبت حال‌وهوای روزانه و مرور استمرار."
       : filter === "TODAY"
         ? formatJalaliDate(today, { weekday: "long", day: "numeric", month: "long", year: "numeric" })
         : "کارها را ثبت کنید، اولویت بدهید و روند انجام آن‌ها را دنبال کنید.";
@@ -947,7 +951,7 @@ export default function App() {
           )}
 
           {section === "PERSONAL" && (
-            <PersonalWorkspace userId={user.uid} today={today} tasks={tasks} onEditTask={handleEditTask} />
+            <PersonalWorkspace userId={user.uid} today={today} tasks={tasks} workDaysMode={workDaysMode} onEditTask={handleEditTask} />
           )}
 
           {section === "INSIGHTS" && (
