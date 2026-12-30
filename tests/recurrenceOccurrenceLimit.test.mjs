@@ -28,3 +28,24 @@ test("interval recurrence counts scheduled occurrences rather than calendar days
   assert.equal(matchesRecurrence(rule, "2026-12-05"), true);
   assert.equal(matchesRecurrence(rule, "2026-12-07"), false);
 });
+
+test("custom weekday occurrence limits are counted without scanning every calendar day", () => {
+  const rule = { dateKey: "2000-01-01", recurrence: "CUSTOM_DAYS", recurrenceMode: "FIXED", recurrenceWeekDays: [1, 3], recurrenceMaxCount: 3 };
+  assert.equal(matchesRecurrence(rule, "2000-01-04"), true);
+  assert.equal(matchesRecurrence(rule, "2000-01-09"), false);
+  assert.equal(matchesRecurrence(rule, "2026-12-30"), false);
+});
+
+test("interval-week occurrence limits count selected days only in active weeks", () => {
+  const rule = { dateKey: "2000-01-01", recurrence: "INTERVAL_WEEKS", recurrenceMode: "FIXED", recurrenceInterval: 2, recurrenceWeekDays: [0, 2], recurrenceMaxCount: 3 };
+  assert.equal(matchesRecurrence(rule, "2000-01-15"), true);
+  assert.equal(matchesRecurrence(rule, "2000-01-18"), false);
+  assert.equal(matchesRecurrence(rule, "2026-12-30"), false);
+});
+
+test("workday recurrence limits respect the configured Iranian work week", () => {
+  const rule = { dateKey: "2000-01-07", recurrence: "WEEKDAYS", recurrenceMode: "FIXED", recurrenceMaxCount: 3 };
+  assert.equal(matchesRecurrence(rule, "2000-01-09", "SAT_TO_THU"), true);
+  assert.equal(matchesRecurrence(rule, "2000-01-10", "SAT_TO_THU"), false);
+  assert.equal(matchesRecurrence(rule, "2000-01-09", "SAT_TO_WED"), false);
+});
