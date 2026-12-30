@@ -213,9 +213,11 @@ export function PersonalWorkspace({
     [next[index], next[target]] = [next[target], next[index]];
     setCardOrder(next);
     if (!db || !cardOrderLoaded) return;
-    void updateDoc(doc(db, "users", userId, "settings", "preferences"), {
-      userId, dashboardCardOrder: next, updatedAt: serverTimestamp(),
-    }).catch((cause) => setError(cause instanceof Error ? cause.message : "ذخیره ترتیب داشبورد ناموفق بود."));
+    void setDoc(doc(db, "users", userId, "settings", "preferences"), {
+      userId, themeMode: "LIGHT", calendarDisplayMode: "DUAL",
+      focusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15,
+      dashboardCardOrder: next, updatedAt: serverTimestamp(),
+    }, { merge: true }).catch((cause) => setError(cause instanceof Error ? cause.message : "ذخیره ترتیب داشبورد ناموفق بود."));
   }
 
   const cards: Record<string, ReactNode> = {
