@@ -55,6 +55,7 @@ export function PersonalWorkspace({
   const [goals, setGoals] = useState<Goal[]>([]);
   const [newGoal, setNewGoal] = useState({ title: "", description: "", targetDateKey: today, linkedTaskIds: [] as string[], linkedHabitIds: [] as string[] });
   const [showGoalForm, setShowGoalForm] = useState(false);
+  const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
   const [busyGoal, setBusyGoal] = useState(false);
   const [logs, setLogs] = useState<Record<string, boolean>>({});
   const [journal, setJournal] = useState<JournalEntry>({ moodLevel: 3, note: "", gratitude: "" });
@@ -153,14 +154,17 @@ export function PersonalWorkspace({
     setBusyGoal(true);
     setError("");
     try {
-      await addDoc(collection(db, "users", userId, "goals"), {
+      const payload = {
         userId, title: newGoal.title.trim(), description: newGoal.description.trim().slice(0, 1000),
-        targetDateKey: newGoal.targetDateKey, status: "ACTIVE", colorKey: "EMERALD",
+        targetDateKey: newGoal.targetDateKey, status: editingGoal?.status ?? "ACTIVE", colorKey: editingGoal?.colorKey ?? "EMERALD",
         linkedTaskIds: newGoal.linkedTaskIds.slice(0, 20), linkedHabitIds: newGoal.linkedHabitIds.slice(0, 20),
-        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
-      });
+        updatedAt: serverTimestamp(),
+      };
+      if (editingGoal) await updateDoc(doc(db, "users", userId, "goals", editingGoal.id), payload);
+      else await addDoc(collection(db, "users", userId, "goals"), { ...payload, createdAt: serverTimestamp() });
       setNewGoal({ title: "", description: "", targetDateKey: today, linkedTaskIds: [], linkedHabitIds: [] });
       setShowGoalForm(false);
+      setEditingGoal(null);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "ذخیره هدف انجام نشد."); }
     finally { setBusyGoal(false); }
   }
@@ -221,14 +225,14 @@ export function PersonalWorkspace({
     ),
     goals: (
       <section className="personal-panel" key="goals">
-        <header className="personal-panel-heading"><div><span className="eyebrow">چشم‌انداز و پیشرفت</span><h2>اهداف من</h2></div><button type="button" className="secondary-button" onClick={() => setShowGoalForm((value) => !value)}><Plus size={15}/> هدف جدید</button></header>
+        <header className="personal-panel-heading"><div><span className="eyebrow">چشم‌انداز و پیشرفت</span><h2>اهداف من</h2></div><button type="button" className="secondary-button" onClick={() => { setEditingGoal(null); setNewGoal({ title: "", description: "", targetDateKey: today, linkedTaskIds: [], linkedHabitIds: [] }); setShowGoalForm((value) => !value); }}><Plus size={15}/> هدف جدید</button></header>
         {showGoalForm && <form className="personal-goal-form" onSubmit={(event) => void createGoal(event)}>
           <input value={newGoal.title} onChange={(event) => setNewGoal((v) => ({ ...v, title: event.target.value }))} maxLength={80} placeholder="عنوان هدف" required/>
           <textarea value={newGoal.description} onChange={(event) => setNewGoal((v) => ({ ...v, description: event.target.value }))} maxLength={1000} rows={2} placeholder="توضیحات کوتاه"/>
           <label className="field"><span>تاریخ هدف</span><input type="date" value={newGoal.targetDateKey} onChange={(event) => setNewGoal((v) => ({ ...v, targetDateKey: event.target.value }))} required/></label>
           <div className="goal-link-picker"><strong>کارهای مرتبط</strong>{tasks.slice(0, 30).map((task) => <label key={task.id}><input type="checkbox" checked={newGoal.linkedTaskIds.includes(task.id)} onChange={(event) => setNewGoal((v) => ({ ...v, linkedTaskIds: event.target.checked ? [...v.linkedTaskIds, task.id].slice(0,20) : v.linkedTaskIds.filter((id) => id !== task.id) }))}/>{task.title}</label>)}</div>
           <div className="goal-link-picker"><strong>عادت‌های مرتبط</strong>{activeHabits.map((habit) => <label key={habit.id}><input type="checkbox" checked={newGoal.linkedHabitIds.includes(habit.id)} onChange={(event) => setNewGoal((v) => ({ ...v, linkedHabitIds: event.target.checked ? [...v.linkedHabitIds, habit.id].slice(0,20) : v.linkedHabitIds.filter((id) => id !== habit.id) }))}/>{habit.title}</label>)}</div>
-          <button className="primary-button" disabled={busyGoal}>{busyGoal ? "در حال ذخیره…" : "ذخیره هدف"}</button>
+          <div className="personal-form-footer"><button type="button" className="secondary-button" onClick={() => { setShowGoalForm(false); setEditingGoal(null); }}>انصراف</button><button className="primary-button" disabled={busyGoal}>{busyGoal ? "در حال ذخیره…" : editingGoal ? "ذخیره تغییرات" : "ذخیره هدف"}</button></div>
         </form>}
         <div className="personal-goal-list">{goals.map((goal) => {
           const linkedTasks = tasks.filter((task) => goal.linkedTaskIds.includes(task.id));
@@ -240,7 +244,7 @@ export function PersonalWorkspace({
             <div className="personal-goal-top"><strong>{goal.title}</strong><span>{formatJalaliDate(goal.targetDateKey, { day: "numeric", month: "short" })}</span></div>
             {goal.description && <p>{goal.description}</p>}
             {total > 0 ? <><div className="goal-progress-track"><i style={{ width: progress + "%" }}/></div><small>{fa.format(progress)}٪ پیشرفت بر اساس کارها و عادت‌های مرتبط</small></> : <small>برای محاسبه پیشرفت، کارها یا عادت‌های مرتبط را انتخاب کنید.</small>}
-            <div className="personal-goal-actions"><select aria-label="وضعیت هدف" value={goal.status} onChange={(event) => void setGoalStatus(goal, event.target.value as Goal["status"])}><option value="ACTIVE">فعال</option><option value="PAUSED">متوقف</option><option value="COMPLETED">تکمیل‌شده</option></select><button type="button" onClick={() => void removeGoal(goal)}>حذف</button></div>
+            <div className="personal-goal-actions"><button type="button" onClick={() => { setEditingGoal(goal); setNewGoal({ title: goal.title, description: goal.description, targetDateKey: goal.targetDateKey, linkedTaskIds: [...goal.linkedTaskIds], linkedHabitIds: [...goal.linkedHabitIds] }); setShowGoalForm(true); }}>ویرایش</button><select aria-label="وضعیت هدف" value={goal.status} onChange={(event) => void setGoalStatus(goal, event.target.value as Goal["status"])}><option value="ACTIVE">فعال</option><option value="PAUSED">متوقف</option><option value="COMPLETED">تکمیل‌شده</option></select><button type="button" onClick={() => void removeGoal(goal)}>حذف</button></div>
           </article>;
         })}{!goals.length && <p className="personal-empty">هنوز هدفی ثبت نشده است.</p>}</div>
       </section>
