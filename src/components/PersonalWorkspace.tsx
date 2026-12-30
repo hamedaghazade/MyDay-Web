@@ -67,13 +67,20 @@ export function PersonalWorkspace({
   const [error, setError] = useState("");
   const [selectedDate, setSelectedDate] = useState(today);
   const [year, setYear] = useState(jalaliParts(today).year);
-  const [cardOrder, setCardOrder] = useState<string[]>(() => {
-    try {
-      const saved = window.localStorage.getItem("myday-personal-card-order");
-      const parsed = saved ? JSON.parse(saved) as string[] : [];
-      return [...parsed.filter((id) => ["today", "goals", "habits", "journal", "year"].includes(id)), ...["today", "goals", "habits", "journal", "year"].filter((id) => !parsed.includes(id))];
-    } catch { return ["today", "goals", "habits", "journal", "year"]; }
-  });
+  const defaultCardOrder = ["today", "goals", "habits", "journal", "year"];
+  const [cardOrder, setCardOrder] = useState<string[]>(defaultCardOrder);
+  const [cardOrderLoaded, setCardOrderLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!db) return;
+    const stop = onSnapshot(doc(db, "users", userId, "settings", "preferences"), (snapshot) => {
+      const saved = snapshot.data()?.dashboardCardOrder;
+      const clean = Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string" && defaultCardOrder.includes(id)) : [];
+      setCardOrder([...clean.filter((id, index) => clean.indexOf(id) === index), ...defaultCardOrder.filter((id) => !clean.includes(id))]);
+      setCardOrderLoaded(true);
+    }, (cause) => { setError(cause.message); setCardOrderLoaded(true); });
+    return stop;
+  }, [userId]);
 
   useEffect(() => {
     if (!db) return;
@@ -205,7 +212,10 @@ export function PersonalWorkspace({
     const next = [...cardOrder];
     [next[index], next[target]] = [next[target], next[index]];
     setCardOrder(next);
-    window.localStorage.setItem("myday-personal-card-order", JSON.stringify(next));
+    if (!db || !cardOrderLoaded) return;
+    void updateDoc(doc(db, "users", userId, "settings", "preferences"), {
+      userId, dashboardCardOrder: next, updatedAt: serverTimestamp(),
+    }).catch((cause) => setError(cause instanceof Error ? cause.message : "ذخیره ترتیب داشبورد ناموفق بود."));
   }
 
   const cards: Record<string, ReactNode> = {
