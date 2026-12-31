@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
-  addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, updateDoc,
+  addDoc, collection, deleteDoc, doc, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc,
 } from "firebase/firestore";
 import { db } from "../firebase";
 import type { TaskRecord } from "../taskService";
@@ -70,12 +70,10 @@ export function PersonalWorkspace({
   const defaultCardOrder = ["today", "goals", "habits", "journal", "year"];
   const [cardOrder, setCardOrder] = useState<string[]>(defaultCardOrder);
   const [cardOrderLoaded, setCardOrderLoaded] = useState(false);
-  const [preferencesExists, setPreferencesExists] = useState(false);
 
   useEffect(() => {
     if (!db) return;
     const stop = onSnapshot(doc(db, "users", userId, "settings", "preferences"), (snapshot) => {
-      setPreferencesExists(snapshot.exists());
       const saved = snapshot.data()?.dashboardCardOrder;
       const clean = Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string" && defaultCardOrder.includes(id)) : [];
       setCardOrder([...clean.filter((id, index) => clean.indexOf(id) === index), ...defaultCardOrder.filter((id) => !clean.includes(id))]);
@@ -207,7 +205,7 @@ export function PersonalWorkspace({
     finally { setJournalBusy(false); }
   }
 
-  function moveCard(id: string, direction: -1 | 1) {
+  async function moveCard(id: string, direction: -1 | 1) {
     const index = cardOrder.indexOf(id);
     const target = index + direction;
     if (index < 0 || target < 0 || target >= cardOrder.length) return;
@@ -215,15 +213,34 @@ export function PersonalWorkspace({
     [next[index], next[target]] = [next[target], next[index]];
     setCardOrder(next);
     if (!db || !cardOrderLoaded) return;
+
     const preferencesRef = doc(db, "users", userId, "settings", "preferences");
-    const write = preferencesExists
-      ? updateDoc(preferencesRef, { userId, dashboardCardOrder: next, updatedAt: serverTimestamp() })
-      : setDoc(preferencesRef, {
-          userId, themeMode: "LIGHT", calendarDisplayMode: "DUAL",
-          focusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15,
-          dashboardCardOrder: next, updatedAt: serverTimestamp(),
-        });
-    void write.catch((cause) => setError(cause instanceof Error ? cause.message : "ذخیره ترتیب داشبورد ناموفق بود."));
+    try {
+      await runTransaction(db, async (transaction) => {
+        const snapshot = await transaction.get(preferencesRef);
+        const updatedAt = serverTimestamp();
+        if (snapshot.exists()) {
+          transaction.update(preferencesRef, {
+            userId,
+            dashboardCardOrder: next,
+            updatedAt,
+          });
+        } else {
+          transaction.set(preferencesRef, {
+            userId,
+            themeMode: "LIGHT",
+            calendarDisplayMode: "DUAL",
+            focusMinutes: 25,
+            shortBreakMinutes: 5,
+            longBreakMinutes: 15,
+            dashboardCardOrder: next,
+            updatedAt,
+          });
+        }
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "ذخیره ترتیب داشبورد ناموفق بود.");
+    }
   }
 
   const cards: Record<string, ReactNode> = {
