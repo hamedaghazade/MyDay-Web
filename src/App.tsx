@@ -42,6 +42,7 @@ import { CalendarViewControls } from "./components/CalendarViewControls";
 import { JalaliDatePicker } from "./components/JalaliDatePicker";
 import { TimePicker } from "./components/TimePicker";
 import { TaskCard } from "./components/TaskCard";
+import { PersonalWorkspace } from "./components/PersonalWorkspace";
 import { createTaskCompletionId } from "./taskCompletionId.mjs";
 import { isIsoDateKey, isTaskCompletedForOccurrence } from "./taskCompletionState.mjs";
 import { matchesRecurrence } from "./recurrence.mjs";
@@ -60,7 +61,7 @@ import {
 } from "./taskService";
 
 type TaskFilter = "ALL" | "TODAY" | "INBOX" | "SOMEDAY" | "COMPLETED";
-type AppSection = "TASKS" | "CALENDAR" | "INSIGHTS" | "EISENHOWER";
+type AppSection = "TASKS" | "CALENDAR" | "INSIGHTS" | "EISENHOWER" | "PERSONAL";
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -657,6 +658,8 @@ export default function App() {
       ? "گزارش عملکرد"
       : section === "EISENHOWER"
         ? "ماتریس آیزنهاور"
+      : section === "PERSONAL"
+        ? "عادت‌ها و ژورنال"
       : filter === "TODAY"
         ? "برنامه امروز"
         : filter === "INBOX"
@@ -673,6 +676,8 @@ export default function App() {
       ? "نمایی خلاصه از وضعیت کارها و توزیع اولویت‌ها."
       : section === "EISENHOWER"
         ? "کارها را بر اساس اهمیت و فوریت دسته‌بندی کنید."
+      : section === "PERSONAL"
+        ? "عادت‌ها، ثبت حال‌وهوای روزانه و مرور استمرار."
       : filter === "TODAY"
         ? formatJalaliDate(today, { weekday: "long", day: "numeric", month: "long", year: "numeric" })
         : "کارها را ثبت کنید، اولویت بدهید و روند انجام آن‌ها را دنبال کنید.";
@@ -714,6 +719,9 @@ export default function App() {
 
           <div className="sidebar-label sidebar-label-spaced">مرور و تحلیل</div>
           <nav className="sidebar-nav">
+            <button type="button" className={"nav-link" + (section === "PERSONAL" ? " active" : "")} onClick={() => selectSection("PERSONAL")}>
+              <Sparkles size={18} /><span>عادت‌ها و ژورنال</span>
+            </button>
             <button type="button" className={"nav-link" + (section === "INSIGHTS" ? " active" : "")} onClick={() => selectSection("INSIGHTS")}>
               <BarChart3 size={18} /><span>گزارش عملکرد</span>
             </button>
@@ -942,6 +950,10 @@ export default function App() {
             </section>
           )}
 
+          {section === "PERSONAL" && (
+            <PersonalWorkspace userId={user.uid} today={today} tasks={tasks} workDaysMode={workDaysMode} onEditTask={handleEditTask} />
+          )}
+
           {section === "INSIGHTS" && (
             <div className="insights-page">
               <section className="insight-hero">
@@ -1004,6 +1016,7 @@ export default function App() {
           <button type="button" className={section === "CALENDAR" ? "mobile-nav-item active" : "mobile-nav-item"} onClick={() => selectSection("CALENDAR")}><CalendarDays size={18} /><span>تقویم</span></button>
           <button type="button" className={section === "TASKS" && filter === "ALL" ? "mobile-nav-item active" : "mobile-nav-item"} onClick={() => selectFilter("ALL")}><ClipboardList size={18} /><span>همه</span></button>
           <button type="button" className={section === "EISENHOWER" ? "mobile-nav-item active" : "mobile-nav-item"} onClick={() => selectSection("EISENHOWER")}><LayoutGrid size={18} /><span>ماتریس</span></button>
+          <button type="button" className={section === "PERSONAL" ? "mobile-nav-item active" : "mobile-nav-item"} onClick={() => selectSection("PERSONAL")}><Sparkles size={18} /><span>عادت‌ها</span></button>
           <button type="button" className={section === "TASKS" && filter === "INBOX" ? "mobile-nav-item active" : "mobile-nav-item"} onClick={() => selectFilter("INBOX")}><Inbox size={18} /><span>ورودی</span></button>
         </nav>
       </div>
