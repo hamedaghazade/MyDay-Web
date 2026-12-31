@@ -255,8 +255,10 @@ export function PersonalWorkspace({
         <div className="personal-goal-list">{goals.map((goal) => {
           const linkedTasks = tasks.filter((task) => goal.linkedTaskIds.includes(task.id));
           const doneTasks = linkedTasks.filter((task) => task.completed).length;
-          const doneHabits = goal.linkedHabitIds.filter((id) => logs[id + "_" + today]).length;
-          const total = goal.linkedTaskIds.length + goal.linkedHabitIds.length;
+          const linkedHabits = habits.filter((habit) => goal.linkedHabitIds.includes(habit.id));
+          const doneHabits = linkedHabits.filter((habit) => logs[habit.id + "_" + today]).length;
+          // Exclude deleted or unavailable linked records from the denominator.
+          const total = linkedTasks.length + linkedHabits.length;
           const progress = total ? Math.round(((doneTasks + doneHabits) / total) * 100) : 0;
           return <article className="personal-goal-row" key={goal.id}>
             <div className="personal-goal-top"><strong>{goal.title}</strong><span>{formatJalaliDate(goal.targetDateKey, { day: "numeric", month: "short" })}</span></div>
