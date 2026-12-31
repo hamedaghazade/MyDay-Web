@@ -261,7 +261,7 @@ export function PersonalWorkspace({
           return <article className="personal-goal-row" key={goal.id}>
             <div className="personal-goal-top"><strong>{goal.title}</strong><span>{formatJalaliDate(goal.targetDateKey, { day: "numeric", month: "short" })}</span></div>
             {goal.description && <p>{goal.description}</p>}
-            {total > 0 ? <><div className="goal-progress-track"><i style={{ width: progress + "%" }}/></div><small>{fa.format(progress)}٪ پیشرفت بر اساس کارها و عادت‌های مرتبط</small></> : <small>برای محاسبه پیشرفت، کارها یا عادت‌های مرتبط را انتخاب کنید.</small>}
+            {total > 0 ? <><div className="goal-progress-track"><i style={{ width: progress + "%" }}/></div><small>{fa.format(progress)}٪ پیشرفت بر اساس کارهای تکمیل‌شده و ثبت عادت‌ها در امروز</small></> : <small>برای محاسبه پیشرفت، کارها یا عادت‌های مرتبط را انتخاب کنید.</small>}
             <div className="personal-goal-actions"><button type="button" onClick={() => { setEditingGoal(goal); setNewGoal({ title: goal.title, description: goal.description, targetDateKey: goal.targetDateKey, linkedTaskIds: [...goal.linkedTaskIds], linkedHabitIds: [...goal.linkedHabitIds] }); setShowGoalForm(true); }}>ویرایش</button><select aria-label="وضعیت هدف" value={goal.status} onChange={(event) => void setGoalStatus(goal, event.target.value as Goal["status"])}><option value="ACTIVE">فعال</option><option value="PAUSED">متوقف</option><option value="COMPLETED">تکمیل‌شده</option></select><button type="button" onClick={() => void removeGoal(goal)}>حذف</button></div>
           </article>;
         })}{!goals.length && <p className="personal-empty">هنوز هدفی ثبت نشده است.</p>}</div>
@@ -302,7 +302,7 @@ export function PersonalWorkspace({
   return (
     <div className="personal-workspace">
       <header className="dashboard-heading personal-heading"><div><span className="eyebrow">سلامت برنامه‌ریزی و استمرار</span><h1>روزت را یکپارچه ببین.</h1><p>کارها، عادت‌ها و حال‌وهوای روزانه در یک فضای مشترک.</p></div><span className="personal-heading-icon"><Heart size={22}/></span></header>
-      <div className="personal-layout-tools"><span>چیدمان کارت‌ها</span><small>ترتیب نمایش در همین مرورگر ذخیره می‌شود.</small></div>
+      <div className="personal-layout-tools"><span>چیدمان کارت‌ها</span><small>ترتیب نمایش ذخیره و بین دستگاه‌های شما همگام‌سازی می‌شود.</small></div>
       {error && <div className="inline-error" role="alert">{error}</div>}
       {cardOrder.filter((id) => cards[id]).map((id) => <div className="personal-card-wrap" key={id}><div className="personal-card-order"><button type="button" onClick={() => moveCard(id, -1)} aria-label="انتقال کارت به بالا" disabled={cardOrder.indexOf(id) === 0}><ArrowUp size={13}/></button><button type="button" onClick={() => moveCard(id, 1)} aria-label="انتقال کارت به پایین" disabled={cardOrder.indexOf(id) === cardOrder.length - 1}><ArrowDown size={13}/></button></div>{cards[id]}</div>)}
     </div>
